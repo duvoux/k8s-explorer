@@ -8,6 +8,16 @@ it, build it and run it yourself.
 cluster in your browser and has six problems to find. Nothing is installed, no bridge is needed, and every
 change is lost when you reload.
 
+![3D view of the demo cluster: nodes, pods and their state](docs/screenshots/3d.jpg)
+
+| Health board | "Why?" analysis |
+|---|---|
+| ![Cluster health board: score, gauges and problems by priority](docs/screenshots/health.jpg) | ![Why view: a crashing deployment traced to its pod and its last logs](docs/screenshots/why.jpg) |
+| **Network flows** | **Resource list** |
+| ![Network flows between workloads, with the ones a NetworkPolicy refuses](docs/screenshots/flows.jpg) | ![Pod list with filters, status and restarts](docs/screenshots/list.jpg) |
+
+Screenshots of the demo (fictitious data).
+
 ## What it does
 
 - Live lists of every resource, CRDs included, with filters, labels, YAML, describe and events.
