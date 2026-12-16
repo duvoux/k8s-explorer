@@ -45,6 +45,22 @@ python3 public/k8s/k8s-bridge.py --help
 
 The bridge prints a link with a one-time token. Open it and the page connects.
 
+### Standalone executable, no Python to install
+
+Each [release](https://github.com/duvoux/k8s-explorer/releases/latest) has the bridge as a single file (Python inside; you still need `kubectl`)
+for Linux, macOS and Windows, on amd64 and arm64: `k8s-bridge-<system>-<arch>`. It takes the same options as
+the script. Each one is built by [the release workflow](.github/workflows/release.yml) from this repository and
+started for real on its system before release ([scripts/smoke-bridge.py](scripts/smoke-bridge.py)).
+
+```bash
+chmod +x k8s-bridge-macos-arm64 && ./k8s-bridge-macos-arm64 --help
+sha256sum -c SHA256SUMS --ignore-missing                       # from the same release
+gh attestation verify k8s-bridge-macos-arm64 --repo duvoux/k8s-explorer
+```
+
+The files are not signed. On macOS, run `xattr -d com.apple.quarantine <file>` first (or right click → Open).
+On Windows, SmartScreen asks once: More info → Run anyway.
+
 ### Your own build of the page, without duvoux.net
 
 ```bash
