@@ -21,6 +21,7 @@ import time
 import urllib.error
 import urllib.request
 
+sys.stdout.reconfigure(errors="replace")  # the bridge prints ✓ and —, a Windows code page may lack them
 KIND, BIN = sys.argv[1], os.path.abspath(sys.argv[2])
 PORT = 8799
 ORIGIN = "https://duvoux.net"
