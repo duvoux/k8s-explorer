@@ -5,9 +5,12 @@ import K8sExplorer from '../../components/K8sExplorer.astro';
 
 <Layout lang="es" title="Kubernetes local" description="Tu clúster Kubernetes al estilo de k9s">
   <main data-explorer class="p-4 w-full">
-    <div class="flex justify-end gap-2 mb-6">
-        <a href="/en/k8s" class="text-xs border border-terminal-yellow/50 text-terminal-yellow hover:bg-terminal-yellow/10 px-3 py-1 rounded">English</a>
-        <a href="/k8s" class="text-xs border border-terminal-yellow/50 text-terminal-yellow hover:bg-terminal-yellow/10 px-3 py-1 rounded">Français</a>
+    <div class="flex justify-between items-center mb-6">
+      <a href="/" class="text-terminal-green hover:text-terminal-blue text-sm">← index</a>
+      <div class="flex gap-2">
+          <a href="/en/k8s" class="text-xs border border-terminal-yellow/50 text-terminal-yellow hover:bg-terminal-yellow/10 px-3 py-1 rounded">English</a>
+          <a href="/k8s" class="text-xs border border-terminal-yellow/50 text-terminal-yellow hover:bg-terminal-yellow/10 px-3 py-1 rounded">Français</a>
+      </div>
     </div>
     <h1 class="text-3xl text-terminal-green font-bold mb-2">⎈ Kubernetes local</h1>
     <p class="text-terminal-dim text-sm mb-6">Tu clúster Kubernetes al estilo de k9s: listas en directo de todos los recursos (CRD incluidos), YAML, describe con eventos, logs en continuo, panel de salud, vista 3D y flujos de red (con --flows). Solo lectura por defecto (edición, scale, restart y borrado con --write), mediante un pequeño puente local: tu navegador habla directamente con tu clúster.</p>

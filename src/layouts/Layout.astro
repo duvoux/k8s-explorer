@@ -13,6 +13,7 @@ const { lang, title, description } = Astro.props;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <title>{title}</title>
+    <link rel="icon" href="data:," />
   </head>
   <body class="bg-terminal-bg text-terminal-white font-mono min-h-screen">
     <slot />
