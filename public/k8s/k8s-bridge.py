@@ -1020,7 +1020,9 @@ def make_handler(cfg):
 
 
 def main():
-    sys.stdout.reconfigure(line_buffering=True)
+    # A Windows console or pipe may use a code page without ✓, ✗ or —: never crash on a character
+    sys.stdout.reconfigure(line_buffering=True, errors="replace")
+    sys.stderr.reconfigure(errors="replace")
     args = parse_args()
     if not shutil.which("kubectl"):
         sys.exit("kubectl not found in PATH")
