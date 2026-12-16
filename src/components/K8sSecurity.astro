@@ -41,7 +41,7 @@ const C: Record<Props['lang'], { title: string; intro: string; back: string; dem
       ] },
       { h: 'À quoi vous faites confiance', list: [
         'À votre kubeconfig : le pont ne peut jamais faire plus que kubectl avec vos identifiants. Un contexte en lecture seule ou un ServiceAccount au RBAC restreint ajoute une seconde barrière.',
-        'À la page que vous ouvrez : une page dont le pont accepte l’origine peut utiliser le pont, dans les limites des options données. Si duvoux.net était compromis, une page modifiée pourrait lire ce que votre pont expose (et modifier ou ouvrir un shell avec --write ou --exec). Pour écarter ce risque : construisez la page depuis le dépôt public et lancez le pont avec --no-default-origin --origin http://localhost:4321.',
+        'À la page que vous ouvrez : une page dont le pont accepte l’origine peut utiliser le pont, dans les limites des options données. Les pages de /k8s sont des fichiers statiques sur S3 derrière CloudFront : aucun code côté serveur ne les génère, aucune base de données ni interface ne permet de les modifier, il n’y a donc pas d’application à pirater. Modifier la page demanderait un accès en écriture au compte AWS qui l’héberge, ou une dépendance npm piégée au moment du build. C’est peu probable, mais pas impossible : une page modifiée pourrait alors lire ce que votre pont expose (et modifier ou ouvrir un shell avec --write ou --exec). Pour écarter ce risque complètement, construisez la page depuis le dépôt public et lancez le pont avec --no-default-origin --origin http://localhost:4321.',
         'Au script du pont : un seul fichier lisible, bibliothèque standard Python uniquement. Comparez son empreinte ci-dessous.',
       ] },
       { h: 'Ce que --flows installe', list: [
@@ -82,7 +82,7 @@ const C: Record<Props['lang'], { title: string; intro: string; back: string; dem
       ] },
       { h: 'What you trust', list: [
         'Your kubeconfig. The bridge can never do more than kubectl can with your credentials. A read-only context, or a ServiceAccount with limited RBAC, adds a second barrier.',
-        'The page you open. A page whose origin the bridge accepts can use the bridge, within the flags you gave it. If duvoux.net were compromised, a modified page could read what your bridge exposes, and make changes or open shells with --write or --exec. To remove that risk, build the page from the public repository and run the bridge with --no-default-origin --origin http://localhost:4321.',
+        'The page you open. A page whose origin the bridge accepts can use the bridge, within the flags you gave it. The /k8s pages are static files on S3 behind CloudFront: no server-side code generates them, and no database or interface can change them, so there is no application to break into. Changing the page would take write access to the AWS account that hosts it, or a malicious npm dependency at build time. That is unlikely, but not impossible, and a modified page could then read what your bridge exposes, and make changes or open shells with --write or --exec. To remove that risk entirely, build the page from the public repository and run the bridge with --no-default-origin --origin http://localhost:4321.',
         'The bridge script. It is one readable file, using the Python standard library only. Compare its fingerprint below.',
       ] },
       { h: 'What --flows installs', list: [
@@ -123,7 +123,7 @@ const C: Record<Props['lang'], { title: string; intro: string; back: string; dem
       ] },
       { h: 'En qué confía', list: [
         'En su kubeconfig: el puente nunca puede hacer más que kubectl con sus credenciales. Un contexto de solo lectura o un ServiceAccount con RBAC limitado añade una segunda barrera.',
-        'En la página que abre: una página cuyo origen acepta el puente puede usarlo, dentro de las opciones dadas. Si duvoux.net estuviera comprometido, una página modificada podría leer lo que expone su puente (y modificar o abrir un shell con --write o --exec). Para descartar ese riesgo, construya la página desde el repositorio público y lance el puente con --no-default-origin --origin http://localhost:4321.',
+        'En la página que abre: una página cuyo origen acepta el puente puede usarlo, dentro de las opciones dadas. Las páginas de /k8s son archivos estáticos en S3 detrás de CloudFront: ningún código del lado del servidor las genera y ninguna base de datos ni interfaz permite modificarlas, así que no hay ninguna aplicación que atacar. Modificar la página exigiría acceso de escritura a la cuenta de AWS que la aloja, o una dependencia npm maliciosa en el momento del build. Es poco probable, pero no imposible: una página modificada podría entonces leer lo que expone su puente (y modificar o abrir un shell con --write o --exec). Para descartar ese riesgo por completo, construya la página desde el repositorio público y lance el puente con --no-default-origin --origin http://localhost:4321.',
         'En el script del puente: un solo archivo legible, solo con la biblioteca estándar de Python. Compare su huella más abajo.',
       ] },
       { h: 'Lo que instala --flows', list: [

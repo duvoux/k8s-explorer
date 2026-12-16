@@ -36,9 +36,12 @@ never receives your cluster's data, your kubeconfig or the bridge token.
 1. **Your kubeconfig.** The bridge can never do more than `kubectl` can with your credentials. Use a
    read-only context or a ServiceAccount with limited RBAC if you want a second barrier.
 2. **The page you open.** A page whose origin the bridge accepts can use the bridge, within the flags you
-   gave it. If duvoux.net were compromised, a modified page could read what your bridge exposes:
-   everything in read-only mode, and changes or shells if you passed `--write` or `--exec`. To remove
-   that risk, build the page from this repository and run the bridge with `--no-default-origin --origin
+   gave it. The /k8s pages are static files on S3 behind CloudFront: no server-side code
+   generates them, and no database or interface can change them, so there is no application to break into. Changing the page would take write
+   access to the AWS account that hosts it, or a malicious npm dependency at build time. That is unlikely
+   but not impossible. A modified page could then read what your bridge exposes: everything in read-only
+   mode, and changes or shells if you passed `--write` or `--exec`. To remove that risk entirely, build
+   the page from this repository and run the bridge with `--no-default-origin --origin
    http://localhost:4321`.
 3. **The bridge script.** It is one readable file, using the Python standard library only. Check that the
    one you run matches this repository:
