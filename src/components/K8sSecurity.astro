@@ -1,0 +1,182 @@
+---
+// /k8s/securite: the security model of the /k8s explorer and its local bridge, in the three site languages.
+// The bridge's SHA-256 is computed at build time from the very file the site serves.
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+
+interface Props {
+  lang: 'fr' | 'en' | 'es';
+}
+const { lang } = Astro.props;
+
+const bridge = readFileSync('public/k8s/k8s-bridge.py');
+const sha = createHash('sha256').update(bridge).digest('hex');
+const kib = Math.round(bridge.length / 1024);
+const lines = bridge.toString('utf8').split('\n').length;
+// Public repository: shown once it exists (empty = not published yet)
+const REPO = '';
+const page = lang === 'fr' ? '/k8s' : `/${lang}/k8s`;
+
+type Row = [string, string];
+type Block = { h: string; p?: string[]; rows?: Row[]; list?: string[] };
+const C: Record<Props['lang'], { title: string; intro: string; back: string; demo: string; check: string; repo: string; noRepo: string; blocks: Block[] }> = {
+  fr: {
+    title: 'Sécurité de /k8s',
+    intro: 'La page tourne dans votre navigateur ; le pont tourne sur votre machine, avec votre kubeconfig et vos droits. Voici ce que chacun peut faire, ce qu’il refuse et à quoi vous faites confiance en l’utilisant.',
+    back: '← retour à l’explorateur',
+    demo: 'essayer la démo sans cluster',
+    check: 'Vérifier que le pont téléchargé est bien celui-ci :',
+    repo: 'Code source (page et pont, licence MIT) :',
+    noRepo: 'Le dépôt public du code (page et pont) est en préparation.',
+    blocks: [
+      { h: 'Qui parle à qui', p: ['Navigateur → pont sur 127.0.0.1 (HTTP et WebSocket, avec un jeton) → kubectl proxy sur un port local aléatoire (votre kubeconfig) → API Kubernetes.', 'Rien ne passe par duvoux.net : le site ne sert que des fichiers statiques (HTML, JS, CSS et le script du pont). Il ne reçoit jamais les données de votre cluster, ni votre kubeconfig, ni le jeton du pont.'] },
+      { h: 'Les gardes du pont', rows: [
+        ['Boucle locale seulement', 'Il écoute sur 127.0.0.1 et ne répond qu’aux en-têtes Host 127.0.0.1 ou localhost, ce qui bloque le DNS rebinding.'],
+        ['Une seule page', 'CORS limité à https://duvoux.net et aux --origin que vous ajoutez ; --no-default-origin retire duvoux.net. Toute autre origine reçoit un 403.'],
+        ['Jeton', 'Un jeton aléatoire est affiché au démarrage et vérifié à chaque requête, en temps constant. Le lien le porte dans le fragment d’URL (#…), que le navigateur n’envoie jamais à un serveur. La page le garde dans le sessionStorage de l’onglet, puis le retire de la barre d’adresse.'],
+        ['Lecture seule par défaut', 'Seules les requêtes GET passent ; exec, attach, portforward et proxy sont refusés.'],
+        ['--exec', 'Ajoute une seule chose : un shell dans un pod.'],
+        ['--write', 'Modifie un objet nommé à la fois (édition, scale, restart, suppression), jamais une collection entière. Seules créations possibles : des NetworkPolicy, pour la vue des flux. Chaque modification est affichée dans le terminal du pont.'],
+        ['Secrets', 'Sans --secrets, ils ne sont listés que sous forme de tableau (nom, type, nombre de clés) ; leurs valeurs n’atteignent jamais la page.'],
+      ] },
+      { h: 'À quoi vous faites confiance', list: [
+        'À votre kubeconfig : le pont ne peut jamais faire plus que kubectl avec vos identifiants. Un contexte en lecture seule ou un ServiceAccount au RBAC restreint ajoute une seconde barrière.',
+        'À la page que vous ouvrez : une page dont le pont accepte l’origine peut utiliser le pont, dans les limites des options données. Si duvoux.net était compromis, une page modifiée pourrait lire ce que votre pont expose (et modifier ou ouvrir un shell avec --write ou --exec). Pour écarter ce risque : construisez la page depuis le dépôt public et lancez le pont avec --no-default-origin --origin http://localhost:4321.',
+        'Au script du pont : un seul fichier lisible, bibliothèque standard Python uniquement. Comparez son empreinte ci-dessous.',
+      ] },
+      { h: 'Ce que --flows installe', list: [
+        'Avec Cilium : rien. Le pont lance lui-même « hubble observe » dans les pods Cilium (kubectl exec, avec vos droits), même sans --exec.',
+        'Sinon : un DaemonSet k8s-flows-agent dans le namespace k8s-flows. Le pod est privilégié et sur le réseau de l’hôte, ce qui est nécessaire pour lire conntrack (et lancer bpftrace en mode ebpf). Il ne monte aucun jeton de ServiceAccount.',
+        'L’image est alpine:3.21 (modifiable avec --flows-image). Au démarrage, le pod installe python3 (et bpftrace) avec apk depuis les miroirs Alpine. Limite connue : l’image n’est pas épinglée par empreinte et les paquets sont téléchargés au démarrage.',
+        'Le pont le retire à Ctrl+C ; --flows-remove retire un agent resté en place. N’utilisez pas --flows là où un DaemonSet privilégié n’est pas acceptable.',
+      ] },
+      { h: 'Appels vers l’extérieur', list: [
+        'Le pont n’en fait qu’un : le whois d’une adresse IP publique, seulement quand vous cliquez dessus dans la vue des flux (RDAP via rdap.org, plus le DNS inverse). Les adresses privées ne sont jamais envoyées.',
+        'Dans le navigateur, la Content-Security-Policy de /k8s n’autorise les connexions que vers le site lui-même et la boucle locale (127.0.0.1, localhost).',
+      ] },
+      { h: 'Ce que voit duvoux.net', list: [
+        'Les journaux d’accès CloudFront habituels : adresse IP, navigateur et chemins chargés (jamais le #fragment). Ils alimentent une page privée de statistiques.',
+        'Aucun script d’analyse, aucun cookie, aucun traceur sur /k8s. Le site charge la police JetBrains Mono depuis Google Fonts.',
+      ] },
+      { h: 'Signaler un problème', p: ['Écrivez à contact@duvoux.net, ou ouvrez une issue sur le dépôt public.'] },
+    ],
+  },
+  en: {
+    title: '/k8s security',
+    intro: 'The page runs in your browser. The bridge runs on your machine with your kubeconfig and your rights. Here is what each one can do, what it refuses, and what you trust when you use it.',
+    back: '← back to the explorer',
+    demo: 'try the demo, no cluster needed',
+    check: 'Check that the bridge you downloaded is this one:',
+    repo: 'Source code (page and bridge, MIT license):',
+    noRepo: 'The public repository for the code (page and bridge) is being prepared.',
+    blocks: [
+      { h: 'Who talks to whom', p: ['Browser → bridge on 127.0.0.1 (HTTP and WebSocket, with a token) → kubectl proxy on a random local port (your kubeconfig) → Kubernetes API.', 'Nothing goes through duvoux.net. The site serves static files only (HTML, JS, CSS and the bridge script). It never receives your cluster\'s data, your kubeconfig or the bridge token.'] },
+      { h: 'The bridge\'s guards', rows: [
+        ['Loopback only', 'It listens on 127.0.0.1 and answers only Host 127.0.0.1 or localhost. That blocks DNS rebinding.'],
+        ['One page', 'CORS answers only https://duvoux.net, plus each --origin you add. --no-default-origin drops duvoux.net. Any other origin gets a 403.'],
+        ['Token', 'A random token is printed at start and checked on every request, in constant time. The link carries it in the URL fragment (#…), which browsers never send to a server. The page keeps it in the tab\'s sessionStorage, then removes it from the address bar.'],
+        ['Read-only by default', 'Only GET requests pass. exec, attach, portforward and proxy are refused.'],
+        ['--exec', 'Adds one thing: a shell in a pod.'],
+        ['--write', 'Changes one named object at a time (edit, scale, restart, delete), never a whole collection. The only objects it may create are NetworkPolicies, for the flows view. Every change is printed in the bridge\'s terminal.'],
+        ['Secrets', 'Without --secrets they are listed only as a table (name, type, number of keys). Their values never reach the page.'],
+      ] },
+      { h: 'What you trust', list: [
+        'Your kubeconfig. The bridge can never do more than kubectl can with your credentials. A read-only context, or a ServiceAccount with limited RBAC, adds a second barrier.',
+        'The page you open. A page whose origin the bridge accepts can use the bridge, within the flags you gave it. If duvoux.net were compromised, a modified page could read what your bridge exposes, and make changes or open shells with --write or --exec. To remove that risk, build the page from the public repository and run the bridge with --no-default-origin --origin http://localhost:4321.',
+        'The bridge script. It is one readable file, using the Python standard library only. Compare its fingerprint below.',
+      ] },
+      { h: 'What --flows installs', list: [
+        'With Cilium: nothing. The bridge itself runs "hubble observe" in the Cilium pods (kubectl exec, with your rights), even without --exec.',
+        'Otherwise: a DaemonSet k8s-flows-agent in the namespace k8s-flows. The pod is privileged and uses the host network, which it needs to read conntrack (and to run bpftrace in ebpf mode). It mounts no ServiceAccount token.',
+        'The image is alpine:3.21 (change it with --flows-image). At start the pod installs python3 (and bpftrace) with apk from the Alpine mirrors. Known limit: the image is not pinned by digest, and the packages are fetched at start.',
+        'The bridge removes it at Ctrl+C; --flows-remove removes a leftover one. Don\'t use --flows where a privileged DaemonSet is not acceptable.',
+      ] },
+      { h: 'Outbound calls', list: [
+        'The bridge makes only one: a whois of a public IP address, only when you click it in the flows view (RDAP through rdap.org, plus the reverse DNS). Private addresses are never sent.',
+        'In the browser, the Content-Security-Policy of /k8s allows connections only to the site itself and the loopback (127.0.0.1, localhost).',
+      ] },
+      { h: 'What duvoux.net sees', list: [
+        'The usual CloudFront access logs: IP address, browser and the paths loaded (never the #fragment). They feed a private statistics page.',
+        'No analytics script, no cookie and no tracker on /k8s. The site loads the JetBrains Mono font from Google Fonts.',
+      ] },
+      { h: 'Reporting a problem', p: ['Write to contact@duvoux.net, or open an issue on the public repository.'] },
+    ],
+  },
+  es: {
+    title: 'Seguridad de /k8s',
+    intro: 'La página se ejecuta en su navegador; el puente, en su máquina, con su kubeconfig y sus permisos. Esto es lo que cada uno puede hacer, lo que rechaza y en qué confía usted al usarlo.',
+    back: '← volver al explorador',
+    demo: 'probar la demo sin clúster',
+    check: 'Comprobar que el puente descargado es este:',
+    repo: 'Código fuente (página y puente, licencia MIT):',
+    noRepo: 'El repositorio público del código (página y puente) está en preparación.',
+    blocks: [
+      { h: 'Quién habla con quién', p: ['Navegador → puente en 127.0.0.1 (HTTP y WebSocket, con un token) → kubectl proxy en un puerto local aleatorio (su kubeconfig) → API de Kubernetes.', 'Nada pasa por duvoux.net: el sitio solo sirve archivos estáticos (HTML, JS, CSS y el script del puente). Nunca recibe los datos de su clúster, ni su kubeconfig, ni el token del puente.'] },
+      { h: 'Las protecciones del puente', rows: [
+        ['Solo bucle local', 'Escucha en 127.0.0.1 y solo responde a los encabezados Host 127.0.0.1 o localhost, lo que bloquea el DNS rebinding.'],
+        ['Una sola página', 'CORS limitado a https://duvoux.net y a los --origin que añada; --no-default-origin quita duvoux.net. Cualquier otro origen recibe un 403.'],
+        ['Token', 'Un token aleatorio se muestra al arrancar y se comprueba en cada petición, en tiempo constante. El enlace lo lleva en el fragmento de la URL (#…), que el navegador nunca envía a un servidor. La página lo guarda en el sessionStorage de la pestaña y luego lo quita de la barra de direcciones.'],
+        ['Solo lectura por defecto', 'Solo pasan las peticiones GET; exec, attach, portforward y proxy se rechazan.'],
+        ['--exec', 'Añade una sola cosa: un shell en un pod.'],
+        ['--write', 'Modifica un objeto con nombre a la vez (edición, scale, restart, borrado), nunca una colección entera. Solo puede crear NetworkPolicies, para la vista de flujos. Cada cambio se muestra en el terminal del puente.'],
+        ['Secrets', 'Sin --secrets solo se listan como tabla (nombre, tipo, número de claves); sus valores nunca llegan a la página.'],
+      ] },
+      { h: 'En qué confía', list: [
+        'En su kubeconfig: el puente nunca puede hacer más que kubectl con sus credenciales. Un contexto de solo lectura o un ServiceAccount con RBAC limitado añade una segunda barrera.',
+        'En la página que abre: una página cuyo origen acepta el puente puede usarlo, dentro de las opciones dadas. Si duvoux.net estuviera comprometido, una página modificada podría leer lo que expone su puente (y modificar o abrir un shell con --write o --exec). Para descartar ese riesgo, construya la página desde el repositorio público y lance el puente con --no-default-origin --origin http://localhost:4321.',
+        'En el script del puente: un solo archivo legible, solo con la biblioteca estándar de Python. Compare su huella más abajo.',
+      ] },
+      { h: 'Lo que instala --flows', list: [
+        'Con Cilium: nada. El propio puente ejecuta «hubble observe» en los pods de Cilium (kubectl exec, con sus permisos), incluso sin --exec.',
+        'Si no: un DaemonSet k8s-flows-agent en el namespace k8s-flows. El pod es privilegiado y usa la red del host, lo que necesita para leer conntrack (y ejecutar bpftrace en modo ebpf). No monta ningún token de ServiceAccount.',
+        'La imagen es alpine:3.21 (se cambia con --flows-image). Al arrancar, el pod instala python3 (y bpftrace) con apk desde los espejos de Alpine. Límite conocido: la imagen no está fijada por huella y los paquetes se descargan al arrancar.',
+        'El puente lo quita con Ctrl+C; --flows-remove quita un agente que haya quedado. No use --flows donde un DaemonSet privilegiado no sea aceptable.',
+      ] },
+      { h: 'Llamadas al exterior', list: [
+        'El puente solo hace una: el whois de una dirección IP pública, solo cuando hace clic en ella en la vista de flujos (RDAP mediante rdap.org, más el DNS inverso). Las direcciones privadas nunca se envían.',
+        'En el navegador, la Content-Security-Policy de /k8s solo permite conexiones al propio sitio y al bucle local (127.0.0.1, localhost).',
+      ] },
+      { h: 'Lo que ve duvoux.net', list: [
+        'Los registros de acceso habituales de CloudFront: dirección IP, navegador y rutas cargadas (nunca el #fragmento). Alimentan una página privada de estadísticas.',
+        'Ningún script de analítica, ninguna cookie ni rastreador en /k8s. El sitio carga la fuente JetBrains Mono desde Google Fonts.',
+      ] },
+      { h: 'Informar de un problema', p: ['Escriba a contact@duvoux.net, o abra una issue en el repositorio público.'] },
+    ],
+  },
+};
+const T = C[lang];
+const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text-terminal-cyan break-all';
+---
+
+<article class="font-mono text-sm text-terminal-white space-y-6">
+  <h1 class="text-2xl text-terminal-green font-bold">🔒 {T.title}</h1>
+  <p>{T.intro}</p>
+  <p class="flex flex-wrap gap-3 text-xs">
+    <a href={page} class="text-terminal-green underline">{T.back}</a>
+    <a href={`${page}#demo`} class="text-terminal-yellow underline">{T.demo}</a>
+  </p>
+
+  <section class="border border-terminal-green/30 rounded p-4 space-y-2">
+    <p class="text-terminal-dim">k8s-bridge.py · {kib} KiB · {lines} {({ fr: 'lignes', en: 'lines', es: 'líneas' })[lang]} · SHA-256</p>
+    <p><code class={code}>{sha}</code></p>
+    <p class="text-terminal-dim">{T.check}</p>
+    <p><code class={code}>curl -s https://duvoux.net/k8s/k8s-bridge.py | shasum -a 256</code></p>
+    {REPO ? <p class="text-terminal-dim">{T.repo} <a href={REPO} class="text-terminal-cyan underline">{REPO.replace('https://', '')}</a></p>
+          : <p class="text-terminal-dim">{T.noRepo}</p>}
+  </section>
+
+  {T.blocks.map((b) => (
+    <section>
+      <h2 class="text-lg text-terminal-green font-bold mb-2">{b.h}</h2>
+      {b.p?.map((t) => <p class="mb-2">{t}</p>)}
+      {b.rows && (
+        <dl class="grid gap-x-4 gap-y-2 sm:grid-cols-[12rem_1fr]">
+          {b.rows.map(([k, v]) => (<><dt class="text-terminal-cyan">{k}</dt><dd>{v}</dd></>))}
+        </dl>
+      )}
+      {b.list && <ul class="list-disc ml-5 space-y-1">{b.list.map((t) => <li>{t}</li>)}</ul>}
+    </section>
+  ))}
+
+  <p class="text-terminal-dim text-xs">{({ fr: 'Crédit : la texture d’environnement des vues 3D est', en: 'Credit: the environment texture of the 3D views is', es: 'Crédito: la textura de entorno de las vistas 3D es' })[lang]} environmentSpecular.env, <a href="https://github.com/BabylonJS/Assets" class="underline">Babylon.js Assets</a> (CC BY 4.0).</p>
+</article>

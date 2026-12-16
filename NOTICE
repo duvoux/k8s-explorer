@@ -1,0 +1,12 @@
+k8s-explorer
+Copyright (c) 2025-2026 Julien Duvoux. Code under the MIT license (see LICENSE).
+
+Third-party content:
+
+- public/k8s/3d/studio.env
+  A copy of environmentSpecular.env from Babylon.js Assets (https://github.com/BabylonJS/Assets),
+  by the Babylon.js team and contributors, under the Creative Commons Attribution 4.0 International
+  license (https://creativecommons.org/licenses/by/4.0/). Not modified, only renamed.
+
+- npm dependencies (Astro, Tailwind CSS, Babylon.js, xterm.js) keep their own licenses; they are not
+  copied into this repository.

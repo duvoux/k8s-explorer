@@ -1,0 +1,1822 @@
+---
+// /k8s: k9s-like explorer (read-only unless the bridge runs with --write) of the visitor's own cluster, through the local bridge
+// (public/k8s/k8s-bridge.py). Nothing goes through duvoux.net.
+interface Props {
+  lang: 'fr' | 'en' | 'es';
+}
+const { lang } = Astro.props;
+// Content hash in the download link: browsers that cached an older bridge fetch the current one.
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+const bridgeHash = createHash('sha256').update(readFileSync('public/k8s/k8s-bridge.py')).digest('hex').slice(0, 10);
+
+const S = {
+  fr: {
+    connectTitle: 'Connexion à votre cluster',
+    step1: 'Téléchargez le pont local', step1b: '(Python 3 et kubectl requis, aucune dépendance) :',
+    step2: 'Lancez-le dans un terminal :', step2b: 'autre contexte :', step2c: 'shell dans les pods :', step2d: 'modifications (édition, scale, restart, suppression) :',
+    step3: 'Ouvrez le lien qu’il affiche (il contient un jeton à usage unique), ou collez l’adresse et le jeton ci-dessous.',
+    address: 'Adresse du pont', token: 'Jeton', connect: 'Se connecter',
+    security: 'Votre navigateur parle directement au pont sur 127.0.0.1, avec vos droits kubeconfig : rien ne passe par duvoux.net. Le pont est en lecture seule par défaut (jamais de port-forward ; shell dans les pods seulement avec --exec, modifications seulement avec --write, un objet à la fois, chacune affichée dans le terminal), masque les valeurs des secrets et n’accepte que cette page, avec le jeton. Ctrl+C l’arrête.',
+    secMore: 'Modèle de sécurité, empreinte du pont et code source →',
+    browser: 'Chrome demande l’autorisation d’accéder aux appareils du réseau local : acceptez-la. Safari bloque ces connexions.',
+    demoTry: '▶ essayer sans cluster', demoNote: 'un cluster fictif simulé dans votre navigateur : pods, flux réseau, logs, shell, modifications, rien de réel.',
+    demoBanner: 'DÉMO — données fictives, simulées dans votre navigateur. Vos modifications sont perdues au rechargement.',
+    demoFind: 'À trouver : un pod en CrashLoopBackOff, une image introuvable, des redémarrages OOM, un nœud sous pression mémoire, un volume en attente et une NetworkPolicy qui bloque cart → redis.',
+    demoLeave: 'quitter la démo',
+    disconnect: 'Déconnecter', board: 'santé', flows: 'flux', step2e: 'flux réseau :', step2f: 'plusieurs clusters :',
+  },
+  en: {
+    connectTitle: 'Connect to your cluster',
+    step1: 'Download the local bridge', step1b: '(needs Python 3 and kubectl, no dependency):',
+    step2: 'Run it in a terminal:', step2b: 'other context:', step2c: 'shell in pods:', step2d: 'changes (edit, scale, restart, delete):',
+    step3: 'Open the link it prints (it holds a one-time token), or paste the address and token below.',
+    address: 'Bridge address', token: 'Token', connect: 'Connect',
+    security: 'Your browser talks straight to the bridge on 127.0.0.1, with your kubeconfig rights: nothing goes through duvoux.net. The bridge is read-only by default (never port-forward; a shell in pods only with --exec, changes only with --write, one object at a time, each printed in the terminal), hides secret values and only accepts this page, with the token. Ctrl+C stops it.',
+    secMore: 'Security model, bridge fingerprint and source code →',
+    browser: 'Chrome asks for permission to access devices on your local network: allow it. Safari blocks these connections.',
+    demoTry: '▶ try it without a cluster', demoNote: 'a fictitious cluster simulated in your browser: pods, network flows, logs, shell, changes, nothing real.',
+    demoBanner: 'DEMO — fictitious data, simulated in your browser. Your changes are lost on reload.',
+    demoFind: 'To find: a pod in CrashLoopBackOff, a missing image, OOM restarts, a node under memory pressure, a pending volume and a NetworkPolicy blocking cart → redis.',
+    demoLeave: 'leave the demo',
+    disconnect: 'Disconnect', board: 'health', flows: 'flows', step2e: 'network flows:', step2f: 'several clusters:',
+  },
+  es: {
+    connectTitle: 'Conexión a su clúster',
+    step1: 'Descargue el puente local', step1b: '(requiere Python 3 y kubectl, sin dependencias):',
+    step2: 'Ejecútelo en un terminal:', step2b: 'otro contexto:', step2c: 'shell en los pods:', step2d: 'cambios (edición, scale, restart, borrado):',
+    step3: 'Abra el enlace que muestra (contiene un token de un solo uso), o pegue la dirección y el token abajo.',
+    address: 'Dirección del puente', token: 'Token', connect: 'Conectar',
+    security: 'Su navegador habla directamente con el puente en 127.0.0.1, con sus permisos kubeconfig: nada pasa por duvoux.net. El puente es de solo lectura por defecto (nunca port-forward; shell en los pods solo con --exec, cambios solo con --write, un objeto a la vez, cada uno mostrado en el terminal), oculta los valores de los secrets y solo acepta esta página, con el token. Ctrl+C lo detiene.',
+    secMore: 'Modelo de seguridad, huella del puente y código fuente →',
+    browser: 'Chrome pide permiso para acceder a los dispositivos de la red local: acéptelo. Safari bloquea estas conexiones.',
+    demoTry: '▶ probar sin clúster', demoNote: 'un clúster ficticio simulado en su navegador: pods, flujos de red, logs, shell, cambios, nada real.',
+    demoBanner: 'DEMO — datos ficticios, simulados en su navegador. Sus cambios se pierden al recargar.',
+    demoFind: 'Por encontrar: un pod en CrashLoopBackOff, una imagen inexistente, reinicios OOM, un nodo con presión de memoria, un volumen pendiente y una NetworkPolicy que bloquea cart → redis.',
+    demoLeave: 'salir de la demo',
+    disconnect: 'Desconectar', board: 'salud', flows: 'flujos', step2e: 'flujos de red:', step2f: 'varios clústeres:',
+  },
+}[lang];
+
+const btn = 'border border-terminal-green/50 text-terminal-green hover:bg-terminal-green/10 rounded px-3 py-1 font-mono text-sm transition-colors disabled:opacity-40';
+const field = 'bg-transparent border border-terminal-green/30 rounded px-2 py-1 text-terminal-green font-mono text-sm focus:outline-none focus:border-terminal-green';
+const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text-terminal-cyan';
+---
+
+<div id="k8s" data-lang={lang} class="font-mono text-sm">
+  <section id="k8s-connect" class="border border-terminal-green/30 rounded p-4 mb-6" hidden>
+    <h2 class="text-lg text-terminal-green font-bold mb-3">{S.connectTitle}</h2>
+    <p id="k8s-connect-error" class="text-terminal-red mb-3" hidden></p>
+    <p class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><a id="k8s-demo" href="#demo" class={`${btn} border-terminal-yellow/60 text-terminal-yellow`}>{S.demoTry}</a> <span class="text-terminal-dim text-xs">{S.demoNote}</span></p>
+    <ol class="list-decimal ml-5 space-y-3 text-terminal-white">
+      <li>{S.step1} <a href={`/k8s/k8s-bridge.py?v=${bridgeHash}`} download="k8s-bridge.py" class="text-terminal-cyan underline">k8s-bridge.py</a> {S.step1b}</li>
+      <li>{S.step2} <code class={code}>python3 k8s-bridge.py</code> <span class="text-terminal-dim">· {S.step2b} <code class={code}>python3 k8s-bridge.py --context kind-dev</code> · {S.step2c} <code class={code}>--exec</code> · {S.step2d} <code class={code}>--write</code> · {S.step2e} <code class={code}>--flows</code> · {S.step2f} <code class={code}>--kubeconfig ~/.kube/kind.yaml --kubeconfig ~/.kube/clusters/</code></span></li>
+      <li>{S.step3}</li>
+    </ol>
+    <form id="k8s-form" class="flex flex-wrap items-end gap-3 mt-4">
+      <label class="flex flex-col gap-1 text-terminal-dim">{S.address}<input id="k8s-addr" class={field} value="127.0.0.1:8790" autocomplete="off" /></label>
+      <label class="flex flex-col gap-1 text-terminal-dim grow">{S.token}<input id="k8s-token" class={field} type="password" autocomplete="off" spellcheck="false" /></label>
+      <button class={btn} type="submit">{S.connect}</button>
+    </form>
+    <p class="text-terminal-dim text-xs mt-4">🔒 {S.security} <a href={lang === 'fr' ? '/k8s/securite' : `/${lang}/k8s/securite`} class="text-terminal-cyan underline">{S.secMore}</a></p>
+    <p class="text-terminal-dim text-xs mt-1">{S.browser}</p>
+  </section>
+
+  <section id="k8s-app" hidden>
+    <div id="k8s-demo-banner" class="border border-terminal-yellow/60 rounded px-3 py-1.5 mb-2 text-xs text-terminal-yellow" hidden>
+      <strong>{S.demoBanner}</strong> <span class="text-terminal-dim">{S.demoFind}</span>
+      <a id="k8s-demo-leave" href="#" class="underline ml-1">{S.demoLeave}</a>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border border-terminal-green/30 rounded px-3 py-2 mb-2">
+      <span id="k8s-status" class="text-terminal-green">●</span>
+      <span id="k8s-ctx" class="text-terminal-cyan"></span>
+      <select id="k8s-ctxsel" class={`${field} text-terminal-cyan max-w-xs`} aria-label="context" hidden></select>
+      <span id="k8s-ver" class="text-terminal-dim"></span>
+      <span id="k8s-mode" class="text-terminal-yellow text-xs"></span>
+      <label class="flex items-center gap-2 text-terminal-dim ml-auto">ns
+        <select id="k8s-ns" class={field}></select>
+      </label>
+      <button id="k8s-disconnect" class={btn} type="button">{S.disconnect}</button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 mb-2">
+      <label class="flex items-center gap-1 text-terminal-yellow">:
+        <input id="k8s-cmd" class={`${field} w-64`} list="k8s-res" placeholder="pods, deploy, svc, ns… -n kube-system" autocomplete="off" spellcheck="false" />
+      </label>
+      <datalist id="k8s-res"></datalist>
+      <div class="relative flex items-center gap-1">
+        <label class="flex items-center gap-1 text-terminal-yellow">/
+          <input id="k8s-filter" class={`${field} w-80`} placeholder="a|b  !x  /re/  status=X  age<2h  -l app=web" autocomplete="off" spellcheck="false" aria-describedby="k8s-fhelp" />
+        </label>
+        <button id="k8s-fhelp-btn" class={`${btn} px-2`} type="button" aria-controls="k8s-fhelp" aria-expanded="false">?</button>
+        <button id="k8s-labels" class={btn} type="button" title="labels">🏷 labels<span data-tcount></span></button>
+        <div id="k8s-fhelp" role="region" class="absolute left-0 top-full mt-1 z-20 w-[min(40rem,90vw)] max-h-[60vh] overflow-auto bg-gray-950 border border-terminal-green/40 rounded p-3 text-xs text-terminal-white shadow-lg" hidden></div>
+      </div>
+      <button id="k8s-boardtoggle" class={btn} type="button" title="h">♥ {S.board}</button>
+      <button id="k8s-viewtoggle" class={btn} type="button" title="v">◍ sphere</button>
+      <button id="k8s-3dtoggle" class={btn} type="button" title="3">▲ 3D</button>
+      <button id="k8s-flowstoggle" class={btn} type="button" title="f">⇄ {S.flows}</button>
+      <span id="k8s-crumbs" class="text-terminal-white"></span>
+      <span id="k8s-msg" class="text-terminal-red text-xs"></span>
+    </div>
+
+    <div id="k8s-board" hidden></div>
+    <div id="k8s-3d" hidden></div>
+    <div id="k8s-flows" hidden></div>
+
+    <div id="k8s-list" class="border border-terminal-green/30 rounded overflow-auto" style="height: 65vh">
+      <table class="w-full text-left text-xs whitespace-nowrap">
+        <thead id="k8s-thead" class="sticky top-0 bg-terminal-bg text-terminal-yellow"></thead>
+        <tbody id="k8s-tbody"></tbody>
+      </table>
+    </div>
+
+    <div id="k8s-sphere" hidden><div class="grid gap-3 items-start lg:grid-cols-[1fr_18rem]">
+      <div class="relative border border-terminal-green/30 rounded bg-black/40">
+        <canvas id="k8s-canvas" tabindex="0" aria-label="sphere" class="block w-full outline-none" style="height: 65vh"></canvas>
+        <div id="k8s-tip" class="pointer-events-none absolute z-10 max-w-xs bg-gray-900/95 border border-terminal-green/30 rounded px-2 py-1 text-xs text-terminal-white whitespace-pre-line" hidden></div>
+      </div>
+      <aside class="space-y-3 text-xs">
+        <label class="flex items-center gap-2 text-terminal-dim"><span id="k8s-groupby-label"></span>
+          <select id="k8s-groupby" class={field}></select>
+        </label>
+        <label class="flex items-center gap-2 text-terminal-dim"><span id="k8s-metric-label"></span>
+          <select id="k8s-metric" class={field}></select>
+        </label>
+        <div class="flex items-center gap-2 text-terminal-dim"><span>0</span>
+          <span class="h-2 flex-1 rounded" style="background: linear-gradient(90deg, hsl(120 85% 55%), hsl(60 85% 55%), hsl(0 85% 55%))"></span>
+          <span id="k8s-metric-max">–</span>
+        </div>
+        <p id="k8s-metric-note" class="text-terminal-yellow" hidden></p>
+        <ul id="k8s-health-legend" class="flex flex-wrap gap-x-3 gap-y-1 text-terminal-white"></ul>
+        <p id="k8s-sphere-help" class="text-terminal-dim"></p>
+        <div id="k8s-sinfo" class="border border-terminal-green/20 rounded p-2 whitespace-pre-wrap text-terminal-white" hidden></div>
+        <ul id="k8s-sgroups" class="space-y-0.5 overflow-y-auto" style="max-height: 40vh"></ul>
+      </aside>
+    </div></div>
+
+    <div id="k8s-detail" class="border border-terminal-green/30 rounded" hidden>
+      <div class="flex flex-wrap items-center gap-2 border-b border-terminal-green/30 px-3 py-2">
+        <button id="k8s-back" class={btn} type="button">← esc</button>
+        <span id="k8s-dtitle" class="text-terminal-cyan font-bold mr-2"></span>
+        <button data-view="why" class={btn} type="button">why? <span class="text-terminal-dim">X</span></button>
+        <button data-view="yaml" class={btn} type="button">yaml <span class="text-terminal-dim">y</span></button>
+        <button data-view="describe" class={btn} type="button">describe <span class="text-terminal-dim">d</span></button>
+        <button data-view="logs" class={btn} type="button">logs <span class="text-terminal-dim">l</span></button>
+        <button data-view="shell" class={btn} type="button">shell <span class="text-terminal-dim">s</span></button>
+        <button data-view="edit" class={btn} type="button" hidden>edit <span class="text-terminal-dim">e</span></button>
+        <button data-act="scale" class={btn} type="button" hidden>scale <span class="text-terminal-dim">S</span></button>
+        <button data-act="restart" class={btn} type="button" hidden>restart <span class="text-terminal-dim">R</span></button>
+        <button data-act="delete" class={`${btn} !border-terminal-red/60 !text-terminal-red`} type="button" hidden>delete <span class="text-terminal-dim">ctrl+d</span></button>
+        <span id="k8s-dtools" class="flex flex-wrap items-center gap-2 ml-auto text-terminal-dim text-xs"></span>
+      </div>
+      <div id="k8s-term" class="p-2" style="height: 62vh" hidden></div>
+      <div id="k8s-edit" class="grid [&[hidden]]:hidden gap-2 p-2 lg:grid-cols-2 lg:h-[62vh]" hidden>
+        <textarea id="k8s-editor" spellcheck="false" autocomplete="off" aria-label="YAML" class="w-full h-[45vh] lg:h-full resize-none bg-black/40 border border-terminal-green/20 rounded p-2 text-xs text-terminal-white font-mono focus:outline-none focus:border-terminal-green" style="tab-size: 2"></textarea>
+        <pre id="k8s-diff" class="h-[45vh] lg:h-full overflow-auto p-2 text-xs text-terminal-white whitespace-pre border border-terminal-green/20 rounded"></pre>
+      </div>
+      <pre id="k8s-dbody" class="overflow-auto p-3 text-xs text-terminal-white whitespace-pre" style="height: 62vh"></pre>
+    </div>
+
+    <dialog id="k8s-dialog" class="bg-gray-950 text-terminal-white border border-terminal-green/40 rounded p-4 font-mono text-sm max-w-lg backdrop:bg-black/60">
+      <form method="dialog" class="space-y-3">
+        <p id="k8s-dlg-text" class="whitespace-pre-wrap"></p>
+        <label id="k8s-dlg-label" class="flex flex-col gap-1 text-terminal-dim"><span id="k8s-dlg-ltext"></span>
+          <input id="k8s-dlg-input" class={field} autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="flex flex-row-reverse justify-start gap-2">
+          <button id="k8s-dlg-ok" value="ok" class={btn}></button>
+          <button id="k8s-dlg-cancel" value="cancel" class={btn} formnovalidate></button>
+        </div>
+      </form>
+    </dialog>
+
+    <p id="k8s-hints" class="text-terminal-dim text-xs mt-2">
+      <b class="text-terminal-yellow">:</b> resource · <b class="text-terminal-yellow">/</b> filter (<b class="text-terminal-yellow">?</b> help) · <b class="text-terminal-yellow">j k ↑ ↓</b> move · <b class="text-terminal-yellow">enter</b> drill down · <b class="text-terminal-yellow">y</b> yaml · <b class="text-terminal-yellow">d</b> describe · <b class="text-terminal-yellow">l</b> logs · <b class="text-terminal-yellow">s</b> shell · <b class="text-terminal-yellow">w</b> wide · <b class="text-terminal-yellow">o O</b> sort · <b class="text-terminal-yellow">N A</b> name/age · <b class="text-terminal-yellow">v</b> table/sphere · <b class="text-terminal-yellow">h</b> health · <b class="text-terminal-yellow">3</b> 3D · <b class="text-terminal-yellow">f</b> flows · <b class="text-terminal-yellow">X</b> why? · <b class="text-terminal-yellow">E</b> events · <b class="text-terminal-yellow">n</b> namespace · <b class="text-terminal-yellow">0</b> all namespaces · <b class="text-terminal-yellow">esc</b> back<span id="k8s-hint-write" hidden> · <b class="text-terminal-yellow">e</b> edit · <b class="text-terminal-yellow">S</b> scale · <b class="text-terminal-yellow">R</b> restart · <b class="text-terminal-red">ctrl+d</b> delete</span>
+    </p>
+  </section>
+</div>
+
+<style is:global>
+  #k8s .k8s-key { color: var(--t-cyan); }
+  #k8s tbody tr { cursor: pointer; }
+  #k8s tbody tr:hover { background: color-mix(in srgb, var(--t-green) 8%, transparent); }
+  #k8s tbody tr.sel { background: color-mix(in srgb, var(--t-cyan) 22%, transparent); }
+  #k8s tbody td, #k8s thead th { padding: 2px 10px; }
+  #k8s .k8s-sorthint { opacity: 0; }
+  #k8s .d-add { color: var(--t-green); background: color-mix(in srgb, var(--t-green) 10%, transparent); }
+  #k8s .d-del { color: var(--t-red); background: color-mix(in srgb, var(--t-red) 10%, transparent); }
+  #k8s th:hover .k8s-sorthint { opacity: .5; }
+  #k8s td.k8s-wrap { white-space: normal; min-width: 18rem; overflow-wrap: anywhere; }
+  #k8s .h-bad { color: var(--t-red); }
+  #k8s .h-warn { color: var(--t-yellow); }
+  #k8s .h-done { color: var(--t-dim); }
+  #k8s .k8s-sec { color: var(--t-yellow); font-weight: bold; }
+  #k8s mark { background: color-mix(in srgb, var(--t-yellow) 40%, transparent); color: inherit; }
+</style>
+
+<script>
+  import {
+    DEMO_BASE, isDemo, K8sError, age, basePath, bridgeInfo, discover, selectContext, escapeHtml, get, getJson, listTable, loadBridge, objectPath, send,
+    execSocket, readLines, resLabel, resolve, rowHealth, saveBridge, serverVersion, toYaml, watchTable, yamlHtml,
+    type Bridge, type BridgeContext, type BridgeInfo, type Column, type Res, type Row, type Selectors, type WatchEvent,
+  } from '../lib/k8s';
+  import { Diagnoser, type Finding } from '../lib/k8sDiagnose';
+  import { SphereGraph, type SphereItem, type Selection } from '../lib/sphereGraph';
+  import { sphereFullscreen } from '../lib/sphereFullscreen';
+  import { HealthBoard } from '../lib/k8sBoard';
+  import { Cluster3DView } from '../lib/k8s3d';
+  import { FlowsView } from '../lib/k8sFlows';
+  import { TagPicker } from '../lib/tagPicker';
+
+  type Lang = 'fr' | 'en' | 'es';
+  const L = {
+    fr: {
+      unreachable: 'Pont injoignable sur {a} : est-il lancé ? (et l’accès au réseau local est-il autorisé dans le navigateur ?)',
+      pickCtx: 'Choisissez un contexte : le pont n’en utilise aucun tant que vous n’avez pas choisi.', pickCtxOpt: '— choisir un contexte —', switching: 'bascule vers {c}…', switched: 'contexte : {c}', badToken: 'Jeton refusé par le pont : relancez-le et ouvrez le nouveau lien.', readOnly: 'lecture seule', exec: 'exec', noExec: 'shell désactivé : relancez le pont avec --exec', closed: 'session terminée', noShell: 'shell : seulement pour les pods', secrets: 'secrets lisibles',
+      all: '(tous)', groupBy: 'Regrouper par', groups: { namespace: 'namespace', node: 'nœud', owner: 'propriétaire', app: 'application', status: 'état' }, health: ['ok', 'en attente', 'en erreur', 'terminé'], sphereHelp: 'Glisser pour tourner · molette pour zoomer · clic : sélection, entrée : logs, d : describe. Couleur = état, taille = redémarrages, anneau = pas prêt, bâton = activité.', restarts: 'redémarrages', bare: '(sans propriétaire)', unknownRes: 'ressource inconnue : {r}', loading: 'chargement…', empty: 'aucun objet',
+      noLogs: 'logs : seulement pour les pods', reconnecting: 'flux interrompu, reconnexion…', copied: 'copié', sortHint: 'trier (clic : ↑, ↓, ordre par défaut)', sortedBy: 'tri :', metric: 'Activité (bâtons)', metrics: { events: 'événements (1 h)', cpu: 'CPU', mem: 'mémoire', restarts: 'redémarrages', none: 'aucune' }, noMetrics: 'metrics-server absent du cluster : CPU et mémoire indisponibles', metricsPodsOnly: 'CPU et mémoire : pods et nœuds seulement', evUnit: 'évén.',
+      follow: 'suivre', previous: 'précédent', timestamps: 'horodatage', wrap: 'retour à la ligne', managed: 'managedFields', copy: 'copier', refresh: 'actualiser',
+      fhelp: {
+        title: 'Filtre : tapez un ou plusieurs critères séparés par des espaces (tous doivent correspondre). Cliquez un exemple pour l’essayer.',
+        cols: 'Colonnes de cette vue', close: 'fermer (échap)',
+        rows: [
+          ['texte', 'contient ce texte (nom, namespace ou n’importe quelle colonne, sans casse)', 'nginx'],
+          ['a b', 'ET : les deux critères', 'shop api'],
+          ['a|b', 'OU : l’un ou l’autre', 'api|worker'],
+          ['!x', 'NON : exclut ce qui correspond (marche avec tous les critères)', '!Running'],
+          ['/regex/', 'expression régulière', '/^web-\\w+$/'],
+          ['~abc', 'recherche floue dans le nom (lettres dans l’ordre)', '~wrkr'],
+          ['col=X', 'colonne égale à X (* = joker, | = ou)', 'status=CrashLoopBackOff|Error'],
+          ['col!=X', 'colonne différente de X', 'status!=Running'],
+          ['col>N', 'comparaison numérique ou de durée (> < >= <=)', 'restarts>3'],
+          ['age<2h', 'âge de l’objet (s m h d w y, combinables : 1h30m)', 'age<10m'],
+          ['name= ns=', 'sur le nom ou le namespace seulement', 'ns=kube-system'],
+          ['-l k=v', 'labels : k=v, k=a|b (l’un ou l’autre), k!=v ou k (présent) ; virgule = ET ; 🏷 pour les choisir', '-l app=web'],
+        ],
+      },
+      write: 'écriture', noWrite: 'modification désactivée : relancez le pont avec --write', noWriteSecrets: 'secrets non modifiables : relancez le pont avec --write --secrets',
+      editSave: 'enregistrer', editReset: 'recharger', editHint: 'Modifiez le YAML à gauche puis « enregistrer » (ctrl+s). Le serveur valide d’abord sans rien écrire (dry-run) et les différences s’affichent ici, puis vous confirmez. Refusé si l’objet a changé entre-temps.',
+      editNoChange: 'aucune modification', editDirty: 'modifié, non enregistré', editCancelled: 'non enregistré', editConfirm: 'Enregistrer {n} ligne(s) modifiée(s) dans {o} ? Les différences sont affichées à droite.', editNoEffect: 'Le serveur accepte ce YAML mais rien ne changerait : ces champs sont ignorés à l’écriture (status, valeurs calculées ou par défaut…).', editInvalid: 'refusé par le serveur', editSaved: '✓ enregistré à {t} (resourceVersion {rv})', editReverted: '⚠ {who} a modifié l’objet juste après : vos changements ci-dessous ne sont plus présents. Cet objet est piloté par un contrôleur : modifiez plutôt sa source.', editManaged: 'Objet géré par {who} : il peut annuler vos modifications.', editConflict: 'L’objet a changé depuis son ouverture : copiez vos modifications, rechargez, puis recommencez.', editLeave: 'modifications non enregistrées : recommencez pour les abandonner',
+      delTitle: 'Supprimer {o} ?', delTypeName: 'Tapez son nom pour confirmer :', delDone: 'suppression demandée : {o}', delete: 'supprimer', cancel: 'annuler',
+      scaleTitle: 'Nombre de réplicas de {o} :', scaleDone: '{o} : {n} réplica(s)', noScale: 'scale : deployments, statefulsets et replicasets seulement', badReplicas: 'nombre de réplicas invalide',
+      restartTitle: 'Redémarrer {o} ?\nRollout restart : les pods sont recréés progressivement.', restartDone: 'redémarrage lancé : {o}', noRestart: 'restart : deployments, statefulsets et daemonsets seulement',
+      events: 'Événements', conditions: 'Conditions', containers: 'Conteneurs', noEvents: 'aucun événement récent',
+    },
+    en: {
+      unreachable: 'Bridge unreachable on {a}: is it running? (and is local network access allowed in the browser?)',
+      pickCtx: 'Choose a context: the bridge uses none until you pick one.', pickCtxOpt: '— choose a context —', switching: 'switching to {c}…', switched: 'context: {c}', badToken: 'Token refused by the bridge: restart it and open the new link.', readOnly: 'read-only', exec: 'exec', noExec: 'shell disabled: restart the bridge with --exec', closed: 'session closed', noShell: 'shell: pods only', secrets: 'secrets readable',
+      all: '(all)', groupBy: 'Group by', groups: { namespace: 'namespace', node: 'node', owner: 'owner', app: 'application', status: 'status' }, health: ['ok', 'pending', 'failing', 'completed'], sphereHelp: 'Drag to rotate · wheel to zoom · click: select, enter: logs, d: describe. Colour = state, size = restarts, ring = not ready, bar = activity.', restarts: 'restarts', bare: '(no owner)', unknownRes: 'unknown resource: {r}', loading: 'loading…', empty: 'no objects',
+      noLogs: 'logs: pods only', reconnecting: 'stream interrupted, reconnecting…', copied: 'copied', sortHint: 'sort (click: ↑, ↓, default order)', sortedBy: 'sort:', metric: 'Activity (bars)', metrics: { events: 'events (1 h)', cpu: 'CPU', mem: 'memory', restarts: 'restarts', none: 'none' }, noMetrics: 'no metrics-server in the cluster: CPU and memory unavailable', metricsPodsOnly: 'CPU and memory: pods and nodes only', evUnit: 'events',
+      follow: 'follow', previous: 'previous', timestamps: 'timestamps', wrap: 'wrap', managed: 'managedFields', copy: 'copy', refresh: 'refresh',
+      fhelp: {
+        title: 'Filter: type one or more criteria separated by spaces (all must match). Click an example to try it.',
+        cols: 'Columns of this view', close: 'close (esc)',
+        rows: [
+          ['text', 'contains this text (name, namespace or any column, case-insensitive)', 'nginx'],
+          ['a b', 'AND: both criteria', 'shop api'],
+          ['a|b', 'OR: either one', 'api|worker'],
+          ['!x', 'NOT: excludes matches (works with every criterion)', '!Running'],
+          ['/regex/', 'regular expression', '/^web-\\w+$/'],
+          ['~abc', 'fuzzy match on the name (letters in order)', '~wrkr'],
+          ['col=X', 'column equals X (* = wildcard, | = or)', 'status=CrashLoopBackOff|Error'],
+          ['col!=X', 'column differs from X', 'status!=Running'],
+          ['col>N', 'number or duration comparison (> < >= <=)', 'restarts>3'],
+          ['age<2h', 'object age (s m h d w y, combinable: 1h30m)', 'age<10m'],
+          ['name= ns=', 'on the name or the namespace only', 'ns=kube-system'],
+          ['-l k=v', 'labels: k=v, k=a|b (either), k!=v or k (present); comma = AND; 🏷 to pick them', '-l app=web'],
+        ],
+      },
+      write: 'read-write', noWrite: 'changes disabled: restart the bridge with --write', noWriteSecrets: 'secrets are read-only: restart the bridge with --write --secrets',
+      editSave: 'save', editReset: 'reload', editHint: 'Edit the YAML on the left, then “save” (ctrl+s). The server first validates without writing anything (dry-run) and the differences show here, then you confirm. Refused if the object changed in the meantime.',
+      editNoChange: 'no changes', editDirty: 'modified, not saved', editCancelled: 'not saved', editConfirm: 'Save {n} changed line(s) to {o}? The differences are shown on the right.', editNoEffect: 'The server accepts this YAML but nothing would change: these fields are ignored on write (status, computed or defaulted values…).', editInvalid: 'refused by the server', editSaved: '✓ saved at {t} (resourceVersion {rv})', editReverted: '⚠ {who} modified the object right after: your changes below are gone. This object is driven by a controller: edit its source instead.', editManaged: 'Managed by {who}: it may undo your changes.', editConflict: 'The object changed since you opened it: copy your changes, reload, then try again.', editLeave: 'changes not saved: do it again to discard them',
+      delTitle: 'Delete {o}?', delTypeName: 'Type its name to confirm:', delDone: 'deletion requested: {o}', delete: 'delete', cancel: 'cancel',
+      scaleTitle: 'Number of replicas for {o}:', scaleDone: '{o}: {n} replica(s)', noScale: 'scale: deployments, statefulsets and replicasets only', badReplicas: 'invalid number of replicas',
+      restartTitle: 'Restart {o}?\nRollout restart: pods are recreated progressively.', restartDone: 'restart started: {o}', noRestart: 'restart: deployments, statefulsets and daemonsets only',
+      events: 'Events', conditions: 'Conditions', containers: 'Containers', noEvents: 'no recent events',
+    },
+    es: {
+      unreachable: 'Puente inaccesible en {a}: ¿está en marcha? (¿y está permitido el acceso a la red local en el navegador?)',
+      pickCtx: 'Elija un contexto: el puente no usa ninguno hasta que elija uno.', pickCtxOpt: '— elegir un contexto —', switching: 'cambiando a {c}…', switched: 'contexto: {c}', badToken: 'Token rechazado por el puente: reinícielo y abra el nuevo enlace.', readOnly: 'solo lectura', exec: 'exec', noExec: 'shell desactivado: reinicie el puente con --exec', closed: 'sesión terminada', noShell: 'shell: solo para pods', secrets: 'secrets legibles',
+      all: '(todos)', groupBy: 'Agrupar por', groups: { namespace: 'namespace', node: 'nodo', owner: 'propietario', app: 'aplicación', status: 'estado' }, health: ['ok', 'pendiente', 'en error', 'terminado'], sphereHelp: 'Arrastrar para girar · rueda para zoom · clic: selección, intro: logs, d: describe. Color = estado, tamaño = reinicios, anillo = no listo, barra = actividad.', restarts: 'reinicios', bare: '(sin propietario)', unknownRes: 'recurso desconocido: {r}', loading: 'cargando…', empty: 'ningún objeto',
+      noLogs: 'logs: solo para pods', reconnecting: 'flujo interrumpido, reconectando…', copied: 'copiado', sortHint: 'ordenar (clic: ↑, ↓, orden por defecto)', sortedBy: 'orden:', metric: 'Actividad (barras)', metrics: { events: 'eventos (1 h)', cpu: 'CPU', mem: 'memoria', restarts: 'reinicios', none: 'ninguna' }, noMetrics: 'metrics-server ausente del clúster: CPU y memoria no disponibles', metricsPodsOnly: 'CPU y memoria: solo pods y nodos', evUnit: 'eventos',
+      follow: 'seguir', previous: 'anterior', timestamps: 'marcas de tiempo', wrap: 'ajustar líneas', managed: 'managedFields', copy: 'copiar', refresh: 'actualizar',
+      fhelp: {
+        title: 'Filtro: escriba uno o varios criterios separados por espacios (todos deben cumplirse). Haga clic en un ejemplo para probarlo.',
+        cols: 'Columnas de esta vista', close: 'cerrar (esc)',
+        rows: [
+          ['texto', 'contiene este texto (nombre, namespace o cualquier columna, sin distinguir mayúsculas)', 'nginx'],
+          ['a b', 'Y: ambos criterios', 'shop api'],
+          ['a|b', 'O: uno u otro', 'api|worker'],
+          ['!x', 'NO: excluye lo que coincide (vale para todos los criterios)', '!Running'],
+          ['/regex/', 'expresión regular', '/^web-\\w+$/'],
+          ['~abc', 'búsqueda aproximada en el nombre (letras en orden)', '~wrkr'],
+          ['col=X', 'columna igual a X (* = comodín, | = o)', 'status=CrashLoopBackOff|Error'],
+          ['col!=X', 'columna distinta de X', 'status!=Running'],
+          ['col>N', 'comparación numérica o de duración (> < >= <=)', 'restarts>3'],
+          ['age<2h', 'edad del objeto (s m h d w y, combinables: 1h30m)', 'age<10m'],
+          ['name= ns=', 'solo sobre el nombre o el namespace', 'ns=kube-system'],
+          ['-l k=v', 'etiquetas: k=v, k=a|b (uno u otro), k!=v o k (presente); coma = Y; 🏷 para elegirlas', '-l app=web'],
+        ],
+      },
+      write: 'lectura y escritura', noWrite: 'cambios desactivados: reinicie el puente con --write', noWriteSecrets: 'secrets no modificables: reinicie el puente con --write --secrets',
+      editSave: 'guardar', editReset: 'recargar', editHint: 'Edite el YAML a la izquierda y luego «guardar» (ctrl+s). El servidor valida primero sin escribir nada (dry-run), las diferencias aparecen aquí y después confirma. Se rechaza si el objeto cambió entretanto.',
+      editNoChange: 'sin cambios', editDirty: 'modificado, sin guardar', editCancelled: 'sin guardar', editConfirm: '¿Guardar {n} línea(s) cambiada(s) en {o}? Las diferencias se muestran a la derecha.', editNoEffect: 'El servidor acepta este YAML pero nada cambiaría: estos campos se ignoran al escribir (status, valores calculados o por defecto…).', editInvalid: 'rechazado por el servidor', editSaved: '✓ guardado a las {t} (resourceVersion {rv})', editReverted: '⚠ {who} modificó el objeto justo después: sus cambios de abajo ya no están. Este objeto lo controla un controlador: modifique su origen.', editManaged: 'Gestionado por {who}: puede deshacer sus cambios.', editConflict: 'El objeto cambió desde que lo abrió: copie sus cambios, recargue y vuelva a intentarlo.', editLeave: 'cambios sin guardar: repita para descartarlos',
+      delTitle: '¿Borrar {o}?', delTypeName: 'Escriba su nombre para confirmar:', delDone: 'borrado solicitado: {o}', delete: 'borrar', cancel: 'cancelar',
+      scaleTitle: 'Número de réplicas de {o}:', scaleDone: '{o}: {n} réplica(s)', noScale: 'scale: solo deployments, statefulsets y replicasets', badReplicas: 'número de réplicas no válido',
+      restartTitle: '¿Reiniciar {o}?\nRollout restart: los pods se recrean progresivamente.', restartDone: 'reinicio lanzado: {o}', noRestart: 'restart: solo deployments, statefulsets y daemonsets',
+      events: 'Eventos', conditions: 'Condiciones', containers: 'Contenedores', noEvents: 'ningún evento reciente',
+    },
+  };
+
+  const root = document.getElementById('k8s')!;
+  const T = L[root.dataset.lang as Lang];
+  const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
+  const fmt = (s: string, p: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k) => p[k] ?? '');
+
+  const connectEl = $('k8s-connect'), appEl = $('k8s-app');
+  const nsSel = $<HTMLSelectElement>('k8s-ns'), cmdIn = $<HTMLInputElement>('k8s-cmd'), filterIn = $<HTMLInputElement>('k8s-filter');
+  const thead = $('k8s-thead'), tbody = $('k8s-tbody'), listEl = $('k8s-list'), msgEl = $('k8s-msg');
+  const detailEl = $('k8s-detail'), dbody = $('k8s-dbody'), dtools = $('k8s-dtools');
+
+  let bridge: Bridge | null = null;
+  let all: Res[] = [];
+
+  // ── List state ──
+  type View = { res: Res; ns: string; sel: Selectors; title?: string };
+  let view!: View;
+  const crumbs: View[] = [];
+  let cols: Column[] = [];
+  const rows = new Map<string, Row>();
+  let shown: Row[] = [];
+  let selUid = '';
+  let wide = false;
+  let sortBy = -1, sortDir = 1; // -1: namespace + name
+  let listCtl: AbortController | null = null;
+
+  // ── Detail state ──
+  type Mode = 'yaml' | 'describe' | 'logs' | 'shell' | 'why' | 'edit';
+  let info: BridgeInfo | null = null;
+  let detail: { row: Row; res: Res; mode: Mode } | null = null;
+  let detailCtl: AbortController | null = null;
+  let showManaged = false;
+  const logOpts = { container: '', follow: true, previous: false, timestamps: false, wrap: false, tail: '500', grep: '' };
+
+  function flash(text: string, ok = false) {
+    msgEl.textContent = text;
+    msgEl.className = `${ok ? 'text-terminal-green' : 'text-terminal-red'} text-xs`;
+    if (text) setTimeout(() => { if (msgEl.textContent === text) msgEl.textContent = ''; }, 6000);
+  }
+
+  // ── Connection ──
+
+  function showConnect(error = '') {
+    appEl.hidden = true;
+    connectEl.hidden = false;
+    const e = $('k8s-connect-error');
+    e.textContent = error;
+    e.hidden = !error;
+  }
+
+  async function connect(b: Bridge) {
+    bridge = b;
+    flowsView.reset();
+    try {
+      info = await bridgeInfo(b);
+      saveBridge(b);
+      $('k8s-demo-banner').hidden = !isDemo(b);
+      $('k8s-hint-write').hidden = !info.write;
+      $('k8s-ctx').textContent = info.context || '?';
+      fillContexts(info);
+      if (info.contexts && info.contexts.length > 1 && !info.contextId) {
+        // Several contexts and none chosen at start: nothing is read until the user picks one
+        connectEl.hidden = true;
+        appEl.hidden = false;
+        flash(T.pickCtx);
+        return;
+      }
+      $('k8s-mode').textContent = (info.write ? T.write : T.readOnly) + (info.exec ? ` + ${T.exec}` : '') + (info.secrets ? ` · ${T.secrets}` : '');
+      serverVersion(b).then((v) => { $('k8s-ver').textContent = v.gitVersion; }).catch(() => {});
+      all = await discover(b);
+      $('k8s-res').innerHTML = all.flatMap((r) => [r.resource, ...r.short]).filter((v, i, a) => a.indexOf(v) === i)
+        .map((v) => `<option value="${escapeHtml(v)}">`).join('');
+      connectEl.hidden = true;
+      appEl.hidden = false;
+      // View state lives in the URL fragment, never sent to duvoux.net; old ?query links still open (then get cleaned)
+      const q = new URLSearchParams(location.hash.slice(1) || location.search);
+      await loadNamespaces(q.get('ns') ?? '');
+      if (q.get('view') === 'sphere') { mainView = 'sphere'; groupBy = q.get('group') ?? ''; }
+      if (q.get('view') === 'board') mainView = 'board';
+      if (q.get('view') === '3d') mainView = '3d';
+      if (q.get('view') === 'flows') mainView = 'flows';
+      if (METRICS.includes(q.get('bar') as Metric)) { metric = q.get('bar') as Metric; metricSel.value = metric; }
+      open({ res: resolve(all, q.get('res') || 'pods') ?? resolve(all, 'pods')!, ns: nsSel.value, sel: {} });
+    } catch (e) {
+      bridge = null;
+      if (e instanceof K8sError && e.status === 401) { saveBridge(null); showConnect(T.badToken); }
+      else if (e instanceof K8sError) showConnect(e.message);
+      else showConnect(fmt(T.unreachable, { a: b.base.replace('http://', '') }));
+    }
+  }
+
+  const ctxSel = $<HTMLSelectElement>('k8s-ctxsel');
+  function fillContexts(i: BridgeInfo) {
+    const list = i.contexts ?? [];
+    const multi = list.length > 1;
+    ctxSel.hidden = !multi;
+    $('k8s-ctx').hidden = multi;
+    if (!multi) return;
+    const label = (c: BridgeContext) => c.id + (c.cluster && c.cluster !== c.name ? ` · ${c.cluster}` : '');
+    ctxSel.innerHTML = (i.contextId ? '' : `<option value="">${escapeHtml(T.pickCtxOpt)}</option>`) +
+      list.map((c) => `<option value="${escapeHtml(c.id)}" title="${escapeHtml([c.file, c.namespace && `ns ${c.namespace}`].filter(Boolean).join(' · '))}">${escapeHtml(label(c))}</option>`).join('');
+    ctxSel.value = i.contextId ?? '';
+  }
+
+  ctxSel.addEventListener('change', async () => {
+    const id = ctxSel.value;
+    if (!bridge || !id || id === info?.contextId) return;
+    listCtl?.abort(); detailCtl?.abort();
+    detail = null; editDirty = false; leaveArmed = false; detailEl.hidden = true;
+    view3d.hide(); view3d.reset(); board.hide(); board.reset(); flowsView.hide();
+    sphereSig = '';
+    ctxSel.disabled = true;
+    flash(fmt(T.switching, { c: id }), true);
+    try {
+      await selectContext(bridge, id);
+      // Namespaces differ from one cluster to the next: keep the view, drop the namespace
+      const q = new URLSearchParams(location.hash.slice(1));
+      q.delete('ns');
+      history.replaceState(null, '', `${location.pathname}#${q}`);
+      crumbs.length = 0;
+      await connect(bridge);
+      flash(fmt(T.switched, { c: id }), true);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e));
+      if (info) ctxSel.value = info.contextId ?? '';
+    } finally {
+      ctxSel.disabled = false;
+    }
+  });
+
+  async function loadNamespaces(want: string) {
+    let names: string[] = [];
+    try {
+      const l = await getJson<{ items: { metadata: { name: string } }[] }>(bridge!, '/api/v1/namespaces',
+        'application/json;as=PartialObjectMetadataList;v=v1;g=meta.k8s.io,application/json');
+      names = l.items.map((i) => i.metadata.name).sort();
+    } catch { /* RBAC: no namespace list, the select keeps the current one */ }
+    if (want && !names.includes(want)) names.unshift(want);
+    nsSel.innerHTML = [`<option value="">${T.all}</option>`, ...names.map((n) => `<option>${escapeHtml(n)}</option>`)].join('');
+    nsSel.value = want;
+  }
+
+  $('k8s-form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const addr = $<HTMLInputElement>('k8s-addr').value.trim().replace(/^https?:\/\//, '');
+    connect({ base: `http://${addr}`, token: $<HTMLInputElement>('k8s-token').value.trim() });
+  });
+
+  function disconnect() {
+    listCtl?.abort(); detailCtl?.abort();
+    flowsView.hide();
+    saveBridge(null);
+    bridge = null;
+    history.replaceState(null, '', location.pathname);
+    showConnect();
+  }
+  $('k8s-disconnect').addEventListener('click', disconnect);
+  $('k8s-demo-leave').addEventListener('click', (e) => { e.preventDefault(); disconnect(); });
+  // Demo: a fictitious cluster in the page (also reachable as /k8s#demo)
+  $('k8s-demo').addEventListener('click', (e) => {
+    e.preventDefault();
+    history.replaceState(null, '', `${location.pathname}#demo`);
+    connect({ base: DEMO_BASE, token: 'demo' });
+  });
+
+  // ── Resource list ──
+
+  function syncUrl() {
+    const q = new URLSearchParams();
+    q.set('res', view.res.group ? resLabel(view.res) : view.res.resource);
+    if (view.ns) q.set('ns', view.ns);
+    if (mainView === 'board') q.set('view', 'board');
+    if (mainView === '3d') q.set('view', '3d');
+    if (mainView === 'flows') q.set('view', 'flows');
+    if (mainView === 'sphere') { q.set('view', 'sphere'); if (groupBy) q.set('group', groupBy); if (metric !== 'events') q.set('bar', metric); }
+    if (isDemo(bridge)) q.set('demo', '1');
+    history.replaceState(null, '', `${location.pathname}#${q}`);
+  }
+
+  function open(v: View, push = false) {
+    if (push && view) crumbs.push(view);
+    view = v;
+    closeDetail();
+    if (nsSel.value !== v.ns) {
+      if (![...nsSel.options].some((o) => o.value === v.ns)) nsSel.add(new Option(v.ns, v.ns));
+      nsSel.value = v.ns;
+    }
+    selUid = '';
+    sortBy = -1; sortDir = 1;
+    fillGroupBy();
+    showMain();
+    renderCrumbs();
+    syncUrl();
+    loadList();
+  }
+
+  function renderCrumbs() {
+    const part = (v: View) => {
+      const sel = [v.sel.label, v.sel.field].filter(Boolean).join(',');
+      return `${escapeHtml(v.title ?? resLabel(v.res))}${v.res.namespaced ? `<span class="text-terminal-dim">(${escapeHtml(v.ns || T.all.replace(/[()]/g, ''))})</span>` : ''}${sel ? ` <span class="text-terminal-dim">${escapeHtml(sel)}</span>` : ''}`;
+    };
+    $('k8s-crumbs').innerHTML = [...crumbs, view].map(part).join(' <span class="text-terminal-dim">›</span> ') +
+      ` <span class="text-terminal-dim">[<span id="k8s-count">…</span>]</span>`;
+  }
+
+  class Gone extends Error {}
+
+  async function loadList() {
+    listCtl?.abort();
+    const ctl = new AbortController();
+    listCtl = ctl;
+    const v = view;
+    rows.clear();
+    cols = [];
+    tbody.innerHTML = `<tr><td class="text-terminal-dim">${T.loading}</td></tr>`;
+    thead.innerHTML = '';
+    let rv = '';
+    try {
+      const t = await listTable(bridge!, v.res, v.ns, v.sel, ctl.signal);
+      cols = t.columnDefinitions;
+      for (const r of t.rows) rows.set(r.object.metadata.uid, r);
+      rv = t.metadata.resourceVersion ?? '';
+      render();
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      tbody.innerHTML = `<tr><td class="text-terminal-red">${escapeHtml((e as Error).message)}</td></tr>`;
+      $('k8s-count').textContent = '!';
+      return;
+    }
+    // Watch from the list's resourceVersion; resume on stream end, relist when too old (410)
+    while (!ctl.signal.aborted && view === v) {
+      try {
+        await watchTable(bridge!, v.res, v.ns, v.sel, rv, (e: WatchEvent) => {
+          if (e.type === 'ERROR') { if (e.object?.code === 410) throw new Gone(); throw new Error(e.object?.message ?? 'watch error'); }
+          if (e.type === 'BOOKMARK') { rv = e.object?.metadata?.resourceVersion ?? rv; return; }
+          for (const r of (e.object?.rows ?? []) as Row[]) {
+            const m = r.object.metadata;
+            rv = m.resourceVersion ?? rv;
+            if (e.type === 'DELETED') rows.delete(m.uid); else rows.set(m.uid, r);
+          }
+          if (e.object?.columnDefinitions?.length && !cols.length) cols = e.object.columnDefinitions;
+          scheduleRender();
+        }, ctl.signal);
+      } catch (e) {
+        if (ctl.signal.aborted) return;
+        if (e instanceof Gone || (e instanceof K8sError && e.status === 410)) { loadList(); return; }
+        flash(T.reconnecting);
+        await new Promise((r) => setTimeout(r, 3000));
+        if (!ctl.signal.aborted) { loadList(); return; }
+      }
+    }
+  }
+
+  let raf = 0;
+  function scheduleRender() {
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); });
+  }
+
+  const allNs = () => view.res.namespaced && !view.ns;
+  const visibleCols = () => cols.map((c, i) => ({ c, i })).filter(({ c }) => wide || c.priority === 0);
+
+  function cellText(r: Row, c: Column, i: number) {
+    if (c.name === 'Age' && r.object.metadata.creationTimestamp) return age(r.object.metadata.creationTimestamp);
+    const v = r.cells[i];
+    return v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  }
+
+  // ── Filter (sofka-like): space = AND · a|b · !inverse · /regex/ · ~fuzzy · col=X col!=X · num>3 · age<2h · -l k=v,k2 ──
+
+  const DUR: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400, w: 604800, y: 31536000 };
+  function parseDur(v: string): number | null {
+    const parts = [...v.matchAll(/(\d+(?:\.\d+)?)([smhdwy])/g)];
+    if (!parts.length || parts.map((p) => p[0]).join('') !== v.replace(/\s/g, '')) return null;
+    return parts.reduce((n, p) => n + Number(p[1]) * DUR[p[2]], 0);
+  }
+
+  type Pred = (r: Row) => boolean;
+  let filterCache = { text: '', pred: null as Pred | null, cols: null as Column[] | null };
+
+  function filterPred(): Pred | null {
+    const text = filterIn.value.trim();
+    if (filterCache.text === text && filterCache.cols === cols) return filterCache.pred;
+    const preds: Pred[] = [];
+    const hay = (r: Row) => [r.object.metadata.namespace, ...r.cells].join(' ').toLowerCase();
+    const colIdx = (name: string) => cols.findIndex((c) => c.name.toLowerCase().replace(/\s+/g, '') === name);
+    const tokens = text.split(/\s+/).filter(Boolean);
+    for (let i = 0; i < tokens.length; i++) {
+      let tok = tokens[i];
+      if (tok === '-l' && tokens[i + 1]) {
+        const reqs = tokens[++i].split(',').map((x) => x.match(/^([^=!]+)(!=|=)?(.*)$/)!).filter(Boolean);
+        // k=a|b: any of these values
+        preds.push((r) => reqs.every(([, k, op, v]) => {
+          const lv = r.object.metadata.labels?.[k];
+          const any = lv !== undefined && v.split('|').includes(lv);
+          return !op ? lv !== undefined : op === '=' ? any : !any;
+        }));
+        continue;
+      }
+      let neg = false;
+      if (tok.startsWith('!') && tok.length > 1) { neg = true; tok = tok.slice(1); }
+      let p: Pred;
+      const cmp = tok.match(/^([a-z][\w.-]*)(<=|>=|!=|=|<|>)(.*)$/i);
+      if (tok.length > 2 && tok.startsWith('/') && tok.endsWith('/')) {
+        let re: RegExp;
+        try { re = new RegExp(tok.slice(1, -1), 'i'); } catch { re = /$^/; }
+        p = (r) => re.test(hay(r));
+      } else if (tok.startsWith('~') && tok.length > 1) {
+        const q = tok.slice(1).toLowerCase();
+        p = (r) => { let j = 0; for (const ch of r.object.metadata.name.toLowerCase()) if (ch === q[j]) j++; return j === q.length; };
+      } else if (cmp) {
+        const [, field, op, raw] = cmp;
+        const f = field.toLowerCase();
+        const val = raw.toLowerCase();
+        const get = (r: Row): string => f === 'name' ? r.object.metadata.name : f === 'ns' || f === 'namespace' ? r.object.metadata.namespace ?? ''
+          : (() => { const i = colIdx(f); return i < 0 ? '' : cellText(r, cols[i], i); })();
+        if (f === 'age') {
+          const lim = parseDur(val);
+          p = (r) => {
+            if (lim === null) return false;
+            const a = (Date.now() - Date.parse(r.object.metadata.creationTimestamp ?? '')) / 1000;
+            return op === '<' || op === '<=' ? a <= lim : op === '>' || op === '>=' ? a >= lim : Math.abs(a - lim) < 60;
+          };
+        } else if (op === '<' || op === '>' || op === '<=' || op === '>=') {
+          const lim = parseFloat(val);
+          p = (r) => {
+            const s = get(r), d = parseDur(s), n = d ?? parseFloat(s);
+            const l = d !== null ? parseDur(val) ?? lim : lim;
+            if (Number.isNaN(n)) return false;
+            return op === '<' ? n < l : op === '>' ? n > l : op === '<=' ? n <= l : n >= l;
+          };
+        } else {
+          const re = new RegExp(`^(${val.split('|').map((x) => x.replace(/[.+?^${}()[\]\\]/g, '\\$&').replace(/\*/g, '.*')).join('|')})$`, 'i');
+          p = op === '=' ? (r) => re.test(get(r)) : (r) => !re.test(get(r));
+        }
+      } else {
+        const alts = tok.toLowerCase().split('|').filter(Boolean);
+        p = (r) => { const h = hay(r); return alts.some((a) => h.includes(a)); };
+      }
+      preds.push(neg ? (r) => !p(r) : p);
+    }
+    const pred = preds.length ? (r: Row) => preds.every((f) => f(r)) : null;
+    filterCache = { text, pred, cols };
+    return pred;
+  }
+
+  // Sort: ages by timestamp, durations (5m30s) and numbers numerically, text naturally; empty cells last
+  function cmpCell(a: Row, b: Row, i: number): number {
+    const c = cols[i];
+    if (c.name === 'Age') {
+      const ta = Date.parse(a.object.metadata.creationTimestamp ?? ''), tb = Date.parse(b.object.metadata.creationTimestamp ?? '');
+      return (Number.isNaN(tb) ? -Infinity : tb) - (Number.isNaN(ta) ? -Infinity : ta);
+    }
+    const sa = cellText(a, c, i), sb = cellText(b, c, i);
+    if (!sa || sa === '<none>' || !sb || sb === '<none>') return (!sa || sa === '<none>' ? 1 : 0) - (!sb || sb === '<none>' ? 1 : 0);
+    const da = parseDur(sa), db = parseDur(sb);
+    if (da !== null && db !== null) return da - db;
+    const na = Number(sa), nb = Number(sb);
+    if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+    return sa.localeCompare(sb, undefined, { numeric: true, sensitivity: 'base' });
+  }
+
+  // asc → desc → default order; the same column again cycles
+  function sortOn(i: number) {
+    if (sortBy !== i) { sortBy = i; sortDir = 1; } else if (sortDir > 0) sortDir = -1; else { sortBy = -1; sortDir = 1; }
+    render();
+    const name = sortBy === -1 ? '—' : sortBy === -2 ? 'NAMESPACE' : cols[sortBy].name.toUpperCase();
+    flash(`${T.sortedBy} ${name}${sortBy === -1 ? '' : sortDir > 0 ? ' ↑' : ' ↓'}`, true);
+  }
+
+  // o: next column · O: reverse
+  function sortNext() {
+    const order = [...(allNs() ? [-2] : []), ...visibleCols().map(({ i }) => i)];
+    const k = order.indexOf(sortBy);
+    sortBy = k + 1 < order.length ? order[k + 1] : -1;
+    sortDir = 1;
+    render();
+    flash(`${T.sortedBy} ${sortBy === -1 ? '—' : sortBy === -2 ? 'NAMESPACE' : cols[sortBy].name.toUpperCase() + ' ↑'}`, true);
+  }
+
+  // Free-text columns wrap instead of widening the table
+  const WRAP = /^(message|description|note|reason message)$/i;
+
+  function render() {
+    if (mainView === 'sphere') scheduleSphere();
+    const vc = visibleCols();
+    const re = filterPred();
+    const key = (r: Row) => `${r.object.metadata.namespace ?? ''}/${r.object.metadata.name}`;
+    const lastSeen = cols.findIndex((c) => c.name === 'Last Seen');
+    const recency = (r: Row) => (lastSeen >= 0 ? parseDur(String(r.cells[lastSeen] ?? '')) ?? 1e12 : 0);
+    shown = [...rows.values()].filter((r) => !re || re(r));
+    shown.sort((a, b) => {
+      if (sortBy === -1 && view.res.kind === 'Event' && lastSeen >= 0) return recency(a) - recency(b);
+      if (sortBy === -1) return key(a).localeCompare(key(b));
+      if (sortBy === -2) return sortDir * key(a).localeCompare(key(b)) || key(a).localeCompare(key(b));
+      return sortDir * cmpCell(a, b, sortBy) || key(a).localeCompare(key(b));
+    });
+    const arrow = (i: number) => (sortBy === i ? `<span class="text-terminal-green">${sortDir > 0 ? ' ↑' : ' ↓'}</span>` : '<span class="k8s-sorthint"> ↕</span>');
+    const th = (i: number, name: string) => `<th data-col="${i}" class="cursor-pointer select-none${sortBy === i ? ' text-terminal-green' : ''}" title="${T.sortHint}">${escapeHtml(name.toUpperCase())}${arrow(i)}</th>`;
+    thead.innerHTML = `<tr>${allNs() ? th(-2, 'namespace') : ''}${vc.map(({ c, i }) => th(i, c.name)).join('')}</tr>`;
+    if (!shown.some((r) => r.object.metadata.uid === selUid)) selUid = shown[0]?.object.metadata.uid ?? '';
+    tbody.innerHTML = shown.length ? shown.map((r) => {
+      const m = r.object.metadata;
+      const h = rowHealth(cols, r.cells);
+      return `<tr data-uid="${m.uid}" class="${h ? `h-${h}` : ''}${m.uid === selUid ? ' sel' : ''}">${allNs() ? `<td>${escapeHtml(m.namespace ?? '')}</td>` : ''}${
+        vc.map(({ c, i }) => `<td${WRAP.test(c.name) ? ' class="k8s-wrap"' : ''}>${escapeHtml(cellText(r, c, i))}</td>`).join('')}</tr>`;
+    }).join('') : `<tr><td class="text-terminal-dim">${T.empty}</td></tr>`;
+    const count = document.getElementById('k8s-count');
+    if (count) count.textContent = re ? `${shown.length}/${rows.size}` : String(rows.size);
+  }
+
+  setInterval(() => { if (!detail && rows.size && cols.some((c) => c.name === 'Age')) scheduleRender(); }, 5000);
+
+  function select(delta: number | 'first' | 'last') {
+    if (!shown.length) return;
+    let i = shown.findIndex((r) => r.object.metadata.uid === selUid);
+    i = delta === 'first' ? 0 : delta === 'last' ? shown.length - 1 : Math.min(shown.length - 1, Math.max(0, i + delta));
+    selUid = shown[i].object.metadata.uid;
+    tbody.querySelector('tr.sel')?.classList.remove('sel');
+    const tr = tbody.querySelector(`tr[data-uid="${selUid}"]`);
+    tr?.classList.add('sel');
+    tr?.scrollIntoView({ block: 'nearest' });
+  }
+
+  const current = () => rows.get(selUid);
+
+  thead.addEventListener('click', (e) => {
+    const th = (e.target as HTMLElement).closest('th[data-col]') as HTMLElement | null;
+    if (!th) return;
+    sortOn(Number(th.dataset.col));
+  });
+
+  tbody.addEventListener('click', (e) => {
+    const tr = (e.target as HTMLElement).closest('tr[data-uid]') as HTMLElement | null;
+    if (!tr) return;
+    if (tr.dataset.uid === selUid) { drill(); return; }
+    selUid = tr.dataset.uid!;
+    tbody.querySelector('tr.sel')?.classList.remove('sel');
+    tr.classList.add('sel');
+  });
+
+  // ── Drill down (enter) ──
+
+  const labelSel = (m?: Record<string, string>) => (m ? Object.entries(m).map(([k, v]) => `${k}=${v}`).join(',') : '');
+
+  async function drill() {
+    const r = current();
+    if (!r) return;
+    const m = r.object.metadata;
+    const kind = view.res.kind;
+    const pods = resolve(all, 'pods')!;
+    if (kind === 'Namespace') return open({ res: pods, ns: m.name, sel: {} }, true);
+    if (kind === 'Node') return open({ res: pods, ns: '', sel: { field: `spec.nodeName=${m.name}` }, title: `pods@${m.name}` }, true);
+    if (kind === 'Pod') return openDetail(r, 'logs');
+    if (['Deployment', 'ReplicaSet', 'StatefulSet', 'DaemonSet', 'Job', 'Service', 'ReplicationController'].includes(kind)) {
+      try {
+        const o = await getJson<any>(bridge!, objectPath(view.res, m.namespace, m.name));
+        const sel = kind === 'Service' || kind === 'ReplicationController' ? labelSel(o.spec?.selector) : labelSel(o.spec?.selector?.matchLabels);
+        if (sel) return open({ res: pods, ns: m.namespace ?? '', sel: { label: sel }, title: `pods@${m.name}` }, true);
+      } catch (e) { flash((e as Error).message); return; }
+    }
+    if (kind === 'CronJob') return open({ res: resolve(all, 'jobs')!, ns: m.namespace ?? '', sel: {}, title: `jobs@${m.name}` }, true);
+    openDetail(r, 'yaml');
+  }
+
+  function back() {
+    if (leaveGuard()) return;
+    if (detail) { closeDetail(); return; }
+    const prev = crumbs.pop();
+    if (prev) open(prev);
+  }
+
+  // ── Detail views ──
+
+  const termEl = $('k8s-term');
+
+  function openDetail(row: Row, mode: Mode) {
+    if (mode !== 'edit' && leaveGuard()) return;
+    if (mode === 'edit' && !canWrite(detail?.res ?? view.res)) return;
+    if (mode === 'logs' && view.res.kind !== 'Pod') { flash(T.noLogs); return; }
+    if (mode === 'shell' && view.res.kind !== 'Pod') { flash(T.noShell); return; }
+    if (mode === 'shell' && !info?.exec) { flash(T.noExec); return; }
+    detailCtl?.abort();
+    detailCtl = new AbortController();
+    if (detail?.row.object.metadata.uid !== row.object.metadata.uid) logOpts.container = '';
+    detail = { row, res: detail?.row === row ? detail.res : view.res, mode };
+    editDirty = false; leaveArmed = false;
+    listEl.hidden = true;
+    sphereEl.hidden = true;
+    detailEl.hidden = false;
+    const m = row.object.metadata;
+    $('k8s-dtitle').textContent = `${view.res.kind}/${m.namespace ? m.namespace + '/' : ''}${m.name}`;
+    detailEl.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => {
+      b.classList.toggle('bg-terminal-green/20', b.dataset.view === mode);
+      b.hidden = ((b.dataset.view === 'logs' || b.dataset.view === 'shell') && view.res.kind !== 'Pod') || (b.dataset.view === 'edit' && !info?.write);
+    });
+    detailEl.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => {
+      const k = detail!.res.kind;
+      b.hidden = !info?.write || (b.dataset.act === 'scale' && !SCALABLE.includes(k)) || (b.dataset.act === 'restart' && !RESTARTABLE.includes(k));
+    });
+    dbody.style.whiteSpace = 'pre';
+    dbody.textContent = T.loading;
+    dbody.hidden = mode === 'shell' || mode === 'edit';
+    termEl.hidden = mode !== 'shell';
+    editEl.hidden = mode !== 'edit';
+    dtools.innerHTML = '';
+    ({ yaml: showYaml, describe: showDescribe, logs: showLogs, shell: showShell, why: showWhy, edit: showEdit })[mode](detailCtl.signal);
+  }
+
+  function closeDetail() {
+    detailCtl?.abort();
+    detail = null;
+    editDirty = false; leaveArmed = false;
+    detailEl.hidden = true;
+    showMain();
+    render();
+  }
+
+  $('k8s-back').addEventListener('click', back);
+  detailEl.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', () => {
+    if (!detail) return;
+    ({ scale: actScale, restart: actRestart, delete: actDelete } as Record<string, (r: Row, res: Res) => void>)[b.dataset.act!](detail.row, detail.res);
+  }));
+  detailEl.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) =>
+    b.addEventListener('click', () => detail && openDetail(detail.row, b.dataset.view as Mode)));
+
+  const fetchObject = (signal: AbortSignal) => {
+    const m = detail!.row.object.metadata;
+    return getJson<any>(bridge!, objectPath(detail!.res, m.namespace, m.name), 'application/json', signal);
+  };
+
+  function detailError(e: unknown, signal: AbortSignal) {
+    if (signal.aborted) return;
+    dbody.innerHTML = `<span class="text-terminal-red">${escapeHtml((e as Error).message)}</span>`;
+  }
+
+  function tool(html: string) {
+    const span = document.createElement('span');
+    span.className = 'flex items-center gap-1';
+    span.innerHTML = html;
+    dtools.append(span);
+    return span;
+  }
+
+  async function showYaml(signal: AbortSignal) {
+    const managed = tool(`<label class="flex items-center gap-1"><input type="checkbox" ${showManaged ? 'checked' : ''}> ${T.managed}</label>`);
+    const copy = tool(`<button type="button" class="underline">${T.copy}</button>`);
+    const refresh = tool(`<button type="button" class="underline">${T.refresh}</button>`);
+    let text = '';
+    const load = async () => {
+      try {
+        const o = await fetchObject(signal);
+        if (!showManaged) delete o.metadata?.managedFields;
+        text = toYaml(o);
+        dbody.innerHTML = yamlHtml(text);
+      } catch (e) { detailError(e, signal); }
+    };
+    managed.querySelector('input')!.addEventListener('change', (e) => { showManaged = (e.target as HTMLInputElement).checked; load(); });
+    copy.querySelector('button')!.addEventListener('click', async () => { await navigator.clipboard.writeText(text); flash(T.copied, true); });
+    refresh.querySelector('button')!.addEventListener('click', load);
+    await load();
+  }
+
+  const kv = (k: string, v: string) => `<span class="k8s-key">${escapeHtml(k)}:</span> ${v}\n`;
+  const pad = (s: string, n: number) => (s.length >= n ? s + ' ' : s + ' '.repeat(n - s.length));
+
+  function grid(head: string[], body: string[][]) {
+    const w = head.map((h, i) => Math.min(60, Math.max(h.length, ...body.map((r) => (r[i] ?? '').length))) + 2);
+    const line = (r: string[]) => '  ' + r.map((c, i) => (i === r.length - 1 ? c : pad(c, w[i]))).join('');
+    return `<span class="text-terminal-yellow">${escapeHtml(line(head))}</span>\n${body.map((r) => escapeHtml(line(r))).join('\n')}\n`;
+  }
+
+  function containerState(s: any) {
+    if (!s) return '';
+    if (s.running) return `Running (${age(s.running.startedAt)})`;
+    if (s.waiting) return `Waiting: ${s.waiting.reason ?? ''}`;
+    if (s.terminated) return `Terminated: ${s.terminated.reason ?? ''} (exit ${s.terminated.exitCode})`;
+    return '';
+  }
+
+  async function showDescribe(signal: AbortSignal) {
+    const refresh = tool(`<button type="button" class="underline">${T.refresh}</button>`);
+    const load = async () => {
+      try {
+        const o = await fetchObject(signal);
+        const m = o.metadata ?? {};
+        let out = '';
+        out += kv('Name', escapeHtml(m.name));
+        if (m.namespace) out += kv('Namespace', escapeHtml(m.namespace));
+        out += kv('Kind', escapeHtml(`${o.kind} (${o.apiVersion})`));
+        out += kv('Created', escapeHtml(`${m.creationTimestamp} (${age(m.creationTimestamp)})`));
+        if (m.deletionTimestamp) out += kv('Deleting', `<span class="h-warn">${escapeHtml(m.deletionTimestamp)}</span>`);
+        out += kv('Labels', escapeHtml(labelSel(m.labels) || '<none>').replace(/,/g, '\n        '));
+        const ann = Object.keys(m.annotations ?? {});
+        out += kv('Annotations', escapeHtml(ann.join('\n             ') || '<none>'));
+        if (m.ownerReferences?.length) out += kv('Owners', escapeHtml(m.ownerReferences.map((r: any) => `${r.kind}/${r.name}`).join(', ')));
+        const s = o.spec ?? {}, st = o.status ?? {};
+        if (o.kind === 'Pod') {
+          out += kv('Node', escapeHtml(s.nodeName ?? '<none>'));
+          out += kv('IP', escapeHtml(st.podIP ?? '<none>'));
+          out += kv('Phase', escapeHtml(st.phase ?? ''));
+          out += kv('QoS', escapeHtml(st.qosClass ?? ''));
+          if (s.serviceAccountName) out += kv('ServiceAccount', escapeHtml(s.serviceAccountName));
+          const statuses = new Map<string, any>([...(st.initContainerStatuses ?? []), ...(st.containerStatuses ?? [])].map((c: any) => [c.name, c]));
+          const ctr = [...(s.initContainers ?? []).map((c: any) => ({ ...c, init: true })), ...(s.containers ?? [])];
+          out += `\n<span class="k8s-sec">${T.containers}</span>\n` + grid(['NAME', 'IMAGE', 'STATE', 'READY', 'RESTARTS', 'PORTS'], ctr.map((c: any) => {
+            const cs = statuses.get(c.name);
+            return [c.name + (c.init ? ' (init)' : ''), c.image, containerState(cs?.state), String(cs?.ready ?? ''), String(cs?.restartCount ?? ''),
+              (c.ports ?? []).map((p: any) => `${p.containerPort}/${p.protocol ?? 'TCP'}`).join(',')];
+          }));
+        } else {
+          if (s.replicas !== undefined) out += kv('Replicas', escapeHtml(`${s.replicas} desired · ${st.readyReplicas ?? 0} ready · ${st.updatedReplicas ?? 0} updated · ${st.availableReplicas ?? 0} available`));
+          if (s.selector) out += kv('Selector', escapeHtml(labelSel(s.selector.matchLabels ?? s.selector) || JSON.stringify(s.selector)));
+          if (s.type) out += kv('Type', escapeHtml(String(s.type)));
+          if (s.clusterIP) out += kv('ClusterIP', escapeHtml(s.clusterIP));
+          if (s.ports) out += kv('Ports', escapeHtml(s.ports.map((p: any) => `${p.name ? p.name + ' ' : ''}${p.port}${p.targetPort ? '→' + p.targetPort : ''}${p.nodePort ? ':' + p.nodePort : ''}/${p.protocol ?? 'TCP'}`).join(', ')));
+          if (s.schedule) out += kv('Schedule', escapeHtml(s.schedule));
+          if (o.data && typeof o.data === 'object') out += kv('Data', escapeHtml(Object.keys(o.data).join(', ') || '<none>'));
+        }
+        if (st.conditions?.length) {
+          out += `\n<span class="k8s-sec">${T.conditions}</span>\n` + grid(['TYPE', 'STATUS', 'REASON', 'AGE', 'MESSAGE'],
+            st.conditions.map((c: any) => [c.type, c.status, c.reason ?? '', age(c.lastTransitionTime), c.message ?? '']));
+        }
+        const field = `involvedObject.uid=${m.uid}`;
+        const evPath = m.namespace ? `/api/v1/namespaces/${encodeURIComponent(m.namespace)}/events` : '/api/v1/events';
+        let evs: any[] = [];
+        try { evs = (await getJson<any>(bridge!, `${evPath}?fieldSelector=${encodeURIComponent(field)}`, 'application/json', signal)).items ?? []; } catch { /* RBAC */ }
+        const when = (e: any) => e.lastTimestamp || e.eventTime || e.metadata?.creationTimestamp;
+        evs.sort((a, b) => Date.parse(when(a)) - Date.parse(when(b)));
+        out += `\n<span class="k8s-sec">${T.events}</span>\n` + (evs.length
+          ? grid(['AGE', 'TYPE', 'REASON', 'COUNT', 'FROM', 'MESSAGE'], evs.map((e) => [age(when(e)), e.type ?? '', e.reason ?? '', String(e.count ?? 1),
+            e.source?.component ?? e.reportingComponent ?? '', (e.message ?? '').replace(/\n/g, ' ')]))
+          : `  ${T.noEvents}\n`);
+        if (signal.aborted) return;
+        dbody.innerHTML = out;
+      } catch (e) { detailError(e, signal); }
+    };
+    refresh.querySelector('button')!.addEventListener('click', load);
+    await load();
+  }
+
+  async function showLogs(signal: AbortSignal) {
+    let pod: any;
+    try { pod = await fetchObject(signal); } catch (e) { detailError(e, signal); return; }
+    const names: string[] = [...(pod.spec?.initContainers ?? []), ...(pod.spec?.containers ?? [])].map((c: any) => c.name);
+    if (!names.includes(logOpts.container)) logOpts.container = pod.spec?.containers?.[0]?.name ?? names[0] ?? '';
+    const ctr = tool(`<select class="bg-transparent border border-terminal-green/30 rounded px-1">${names.map((n) =>
+      `<option ${n === logOpts.container ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>`);
+    const tail = tool(`tail <select class="bg-transparent border border-terminal-green/30 rounded px-1">${['100', '500', '2000', 'all'].map((n) =>
+      `<option ${n === logOpts.tail ? 'selected' : ''}>${n}</option>`).join('')}</select>`);
+    const box = (k: 'follow' | 'previous' | 'timestamps' | 'wrap', label: string) =>
+      tool(`<label class="flex items-center gap-1"><input type="checkbox" ${logOpts[k] ? 'checked' : ''}> ${label}</label>`).querySelector('input')!;
+    const boxes = { follow: box('follow', T.follow), previous: box('previous', T.previous), timestamps: box('timestamps', T.timestamps), wrap: box('wrap', T.wrap) };
+    const grep = tool(`<input class="bg-transparent border border-terminal-green/30 rounded px-1 w-32" placeholder="grep" value="${escapeHtml(logOpts.grep)}">`).querySelector('input')!;
+
+    const restart = () => detail && openDetail(detail.row, 'logs');
+    ctr.querySelector('select')!.addEventListener('change', (e) => { logOpts.container = (e.target as HTMLSelectElement).value; restart(); });
+    tail.querySelector('select')!.addEventListener('change', (e) => { logOpts.tail = (e.target as HTMLSelectElement).value; restart(); });
+    for (const k of ['follow', 'previous', 'timestamps'] as const) boxes[k].addEventListener('change', () => { logOpts[k] = boxes[k].checked; restart(); });
+    boxes.wrap.addEventListener('change', () => { logOpts.wrap = boxes.wrap.checked; dbody.style.whiteSpace = logOpts.wrap ? 'pre-wrap' : 'pre'; });
+    dbody.style.whiteSpace = logOpts.wrap ? 'pre-wrap' : 'pre';
+
+    const lines: string[] = [];
+    let pending = false;
+    const paint = () => {
+      pending = false;
+      const atBottom = dbody.scrollHeight - dbody.scrollTop - dbody.clientHeight < 40;
+      let re: RegExp | null = null;
+      if (logOpts.grep) { try { re = new RegExp(logOpts.grep, 'i'); } catch { re = null; } }
+      const vis = re ? lines.filter((l) => re!.test(l)) : lines;
+      dbody.innerHTML = vis.map((l) => {
+        const e = escapeHtml(l);
+        return re ? e.replace(new RegExp(`(${re.source})`, 'gi'), '<mark>$1</mark>') : e;
+      }).join('\n');
+      if (atBottom || !dbody.dataset.painted) dbody.scrollTop = dbody.scrollHeight;
+      dbody.dataset.painted = '1';
+    };
+    grep.addEventListener('input', () => { logOpts.grep = grep.value; paint(); });
+    delete dbody.dataset.painted;
+
+    const q = new URLSearchParams({ container: logOpts.container });
+    if (logOpts.follow && !logOpts.previous) q.set('follow', 'true');
+    if (logOpts.previous) q.set('previous', 'true');
+    if (logOpts.timestamps) q.set('timestamps', 'true');
+    if (logOpts.tail !== 'all') q.set('tailLines', logOpts.tail);
+    const m = detail!.row.object.metadata;
+    try {
+      const res = await get(bridge!, `/api/v1/namespaces/${encodeURIComponent(m.namespace!)}/pods/${encodeURIComponent(m.name)}/log?${q}`, '*/*', signal);
+      dbody.textContent = '';
+      await readLines(res, (l) => {
+        lines.push(l);
+        if (lines.length > 20000) lines.splice(0, lines.length - 20000);
+        if (!pending) { pending = true; requestAnimationFrame(paint); }
+      });
+      if (!lines.length && !signal.aborted) dbody.textContent = '(no logs)';
+    } catch (e) { detailError(e, signal); }
+  }
+
+  const ICON: Record<Finding['level'], string> = { bad: '<span class="h-bad">✖</span>', warn: '<span class="h-warn">▲</span>', ok: '<span class="text-terminal-green">✔</span>', info: '<span class="text-terminal-cyan">•</span>' };
+
+  async function showWhy(signal: AbortSignal) {
+    const refresh = tool(`<button type="button" class="underline">${T.refresh}</button>`);
+    const load = async () => {
+      dbody.textContent = T.loading;
+      try {
+        const o = await fetchObject(signal);
+        const own = `${o.metadata.namespace}/${o.metadata.name}`;
+        const findings = await new Diagnoser(bridge!, root.dataset.lang as Lang, signal).run(o);
+        if (signal.aborted) return;
+        dbody.style.whiteSpace = 'pre-wrap';
+        dbody.innerHTML = findings.map((f) => {
+          const subj = f.subject && f.subject !== own ? ` <span class="text-terminal-dim">[${escapeHtml(f.subject)}]</span>` : '';
+          const ev = f.evidence.filter(Boolean).map((e) => `\n    <span class="text-terminal-dim">${escapeHtml(e)}</span>`).join('');
+          const hint = f.hint ? `\n    <span class="text-terminal-cyan">→ ${escapeHtml(f.hint)}</span>` : '';
+          return `${ICON[f.level]} <b>${escapeHtml(f.title)}</b>${subj}${ev}${hint}`;
+        }).join('\n\n');
+      } catch (e) { detailError(e, signal); }
+    };
+    refresh.querySelector('button')!.addEventListener('click', load);
+    await load();
+  }
+
+  function openEvents() {
+    const ev = all.find((r) => r.group === '' && r.resource === 'events');
+    if (!ev) return;
+    if (detail) closeDetail();
+    open({ res: ev, ns: view.res.namespaced ? view.ns : '', sel: {} }, true);
+  }
+
+  async function showShell(signal: AbortSignal) {
+    let pod: any;
+    try { pod = await fetchObject(signal); } catch (e) { dbody.hidden = false; termEl.hidden = true; detailError(e, signal); return; }
+    const running = new Set<string>((pod.status?.containerStatuses ?? []).filter((c: any) => c.state?.running).map((c: any) => c.name));
+    const names: string[] = (pod.spec?.containers ?? []).map((c: any) => c.name);
+    if (!names.includes(logOpts.container)) logOpts.container = names.find((n) => running.has(n)) ?? names[0] ?? '';
+    const ctr = tool(`<select class="bg-transparent border border-terminal-green/30 rounded px-1">${names.map((n) =>
+      `<option ${n === logOpts.container ? 'selected' : ''}>${escapeHtml(n)}${running.has(n) ? '' : ' (not running)'}</option>`).join('')}</select>`);
+    ctr.querySelector('select')!.addEventListener('change', (e) => {
+      logOpts.container = (e.target as HTMLSelectElement).value.replace(/ \(not running\)$/, '');
+      if (detail) openDetail(detail.row, 'shell');
+    });
+
+    const [{ Terminal }, { FitAddon }] = await Promise.all([import('@xterm/xterm'), import('@xterm/addon-fit'), import('@xterm/xterm/css/xterm.css')]);
+    if (signal.aborted) return;
+    const css = getComputedStyle(document.documentElement);
+    const v = (n: string) => css.getPropertyValue(n).trim();
+    termEl.innerHTML = '';
+    const term = new Terminal({
+      cursorBlink: true, fontSize: 13, fontFamily: '"JetBrains Mono", "Fira Code", monospace',
+      theme: { background: v('--t-bg'), foreground: v('--t-white'), cursor: v('--t-green') },
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(termEl);
+    fit.fit();
+
+    const m = detail!.row.object.metadata;
+    const ws = execSocket(bridge!, m.namespace!, m.name, logOpts.container);
+    const enc = new TextEncoder();
+    const send = (ch: number, data: Uint8Array) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      const f = new Uint8Array(data.length + 1);
+      f[0] = ch;
+      f.set(data, 1);
+      ws.send(f);
+    };
+    const resize = () => send(4, enc.encode(JSON.stringify({ Width: term.cols, Height: term.rows })));
+    let opened = false;
+    ws.onopen = () => { opened = true; resize(); term.focus(); };
+    ws.onmessage = (e) => {
+      const d = new Uint8Array(e.data as ArrayBuffer);
+      if (d[0] === 1 || d[0] === 2) term.write(d.subarray(1));
+      else if (d[0] === 3) {
+        try {
+          const st = JSON.parse(new TextDecoder().decode(d.subarray(1)));
+          if (st.status === 'Failure') term.write(`\r\n\x1b[31m${st.message ?? 'error'}\x1b[0m`);
+        } catch { /* not JSON */ }
+      }
+    };
+    ws.onclose = () => {
+      term.write(`\r\n\x1b[33m[${opened ? T.closed : T.noExec.replace(/:.*/, '') + ' / pod?'}]\x1b[0m\r\n`);
+    };
+    term.onData((s) => send(0, enc.encode(s)));
+    term.onResize(resize);
+    const ro = new ResizeObserver(() => fit.fit());
+    ro.observe(termEl);
+    signal.addEventListener('abort', () => { ro.disconnect(); ws.close(); term.dispose(); termEl.innerHTML = ''; });
+  }
+
+  // ── Changes (bridge --write): edit with server dry-run + diff, scale, restart, delete ──
+
+  const editEl = $('k8s-edit'), editor = $<HTMLTextAreaElement>('k8s-editor'), diffEl = $('k8s-diff');
+  const SCALABLE = ['Deployment', 'StatefulSet', 'ReplicaSet', 'ReplicationController'];
+  const RESTARTABLE = ['Deployment', 'StatefulSet', 'DaemonSet'];
+  let editDirty = false, leaveArmed = false;
+
+  /** Unsaved edit: the first "leave" only warns */
+  function leaveGuard(): boolean {
+    if (detail?.mode !== 'edit' || !editDirty || leaveArmed) return false;
+    leaveArmed = true;
+    flash(T.editLeave);
+    return true;
+  }
+
+  function canWrite(res: Res): boolean {
+    if (!info?.write) { flash(T.noWrite); return false; }
+    if (res.resource === 'secrets' && !info.secrets) { flash(T.noWriteSecrets); return false; }
+    return true;
+  }
+
+  const objName = (res: Res, m: Row['object']['metadata']) => `${res.kind}/${m.namespace ? m.namespace + '/' : ''}${m.name}`;
+
+  type Op = { t: ' ' | '-' | '+'; s: string };
+  /** Line diff: common prefix/suffix, then LCS on the middle */
+  function lineDiff(a: string[], b: string[]): Op[] {
+    let p = 0;
+    while (p < a.length && p < b.length && a[p] === b[p]) p++;
+    let q = 0;
+    while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+    const A = a.slice(p, a.length - q), B = b.slice(p, b.length - q);
+    const mid: Op[] = [];
+    if (A.length * B.length > 4e6) {
+      mid.push(...A.map((s) => ({ t: '-' as const, s })), ...B.map((s) => ({ t: '+' as const, s })));
+    } else {
+      const L = Array.from({ length: A.length + 1 }, () => new Uint32Array(B.length + 1));
+      for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      let i = 0, j = 0;
+      while (i < A.length || j < B.length) {
+        if (i < A.length && j < B.length && A[i] === B[j]) { mid.push({ t: ' ', s: A[i] }); i++; j++; }
+        else if (i < A.length && (j >= B.length || L[i + 1][j] >= L[i][j + 1])) mid.push({ t: '-', s: A[i++] });
+        else mid.push({ t: '+', s: B[j++] });
+      }
+    }
+    return [...a.slice(0, p).map((s) => ({ t: ' ' as const, s })), ...mid, ...a.slice(a.length - q).map((s) => ({ t: ' ' as const, s }))];
+  }
+
+  function renderDiff(d: Op[]): string {
+    const near = new Set<number>();
+    d.forEach((o, i) => { if (o.t !== ' ') for (let k = i - 3; k <= i + 3; k++) near.add(k); });
+    let out = '', gap = false;
+    d.forEach((o, i) => {
+      if (!near.has(i)) { gap = true; return; }
+      if (gap && out) out += '<span class="text-terminal-dim">⋯</span>\n';
+      gap = false;
+      const cls = o.t === '+' ? 'd-add' : o.t === '-' ? 'd-del' : 'text-terminal-dim';
+      out += `<span class="${cls}">${o.t} ${escapeHtml(o.s)}</span>\n`;
+    });
+    return out;
+  }
+
+  let editSave: (() => void) | null = null;
+  async function showEdit(signal: AbortSignal) {
+    const res = detail!.res, m = detail!.row.object.metadata;
+    const path = objectPath(res, m.namespace, m.name);
+    const saveBtn = tool(`<button type="button" class="underline text-terminal-yellow">${T.editSave} <span class="text-terminal-dim">ctrl+s</span></button>`).querySelector('button')!;
+    const reloadBtn = tool(`<button type="button" class="underline">${T.editReset}</button>`).querySelector('button')!;
+    const status = tool('<span></span>').firstElementChild as HTMLElement;
+    let original = '', busy = false, managed = '';
+    const setStatus = (t: string, cls = 'text-terminal-dim') => { status.textContent = t; status.className = cls; };
+    const note = (t: string, cls: string) => `<span class="${cls} whitespace-pre-wrap">${escapeHtml(t)}</span>\n\n`;
+    const fail = (e: unknown) => {
+      const conflict = e instanceof K8sError && e.status === 409 && /modified|changed|resourceVersion/i.test(e.message);
+      diffEl.innerHTML = note(conflict ? `${T.editConflict}\n\n${(e as Error).message}` : (e as Error).message, 'text-terminal-red');
+      setStatus(T.editInvalid, 'text-terminal-red');
+    };
+    // Who drives this object: an owner (ReplicaSet, Deployment…) or a deploy tool label
+    const driver = (o: any) => {
+      const own = o.metadata?.ownerReferences?.find((r: any) => r.controller) ?? o.metadata?.ownerReferences?.[0];
+      if (own) return `${own.kind}/${own.name}`;
+      const l = { ...o.metadata?.labels, ...o.metadata?.annotations };
+      if (l['argocd.argoproj.io/instance'] || l['argocd.argoproj.io/tracking-id']) return 'Argo CD';
+      if (l['kustomize.toolkit.fluxcd.io/name'] || l['helm.toolkit.fluxcd.io/name']) return 'Flux';
+      return l['app.kubernetes.io/managed-by'] && l['app.kubernetes.io/managed-by'] !== 'Helm' ? l['app.kubernetes.io/managed-by'] : '';
+    };
+    const fetchObj = async () => {
+      const o = await getJson<any>(bridge!, path, 'application/json', signal);
+      const mf = o.metadata?.managedFields ?? [];
+      delete o.metadata?.managedFields;
+      return { o, mf };
+    };
+    const load = async () => {
+      try {
+        const { o } = await fetchObj();
+        original = toYaml(o);
+        editor.value = original;
+        editDirty = false; leaveArmed = false;
+        managed = driver(o);
+        diffEl.innerHTML = (managed ? note(fmt(T.editManaged, { who: managed }), 'text-terminal-yellow') : '') + note(T.editHint, 'text-terminal-dim');
+        setStatus('');
+      } catch (e) { if (!signal.aborted) fail(e); }
+    };
+    const put = (body: string, dry: boolean) => send<any>(bridge!, 'PUT', `${path}?fieldValidation=Strict${dry ? '&dryRun=All' : ''}`, body, 'application/yaml');
+    const VOLATILE = /^\s*(resourceVersion|generation|observedGeneration|lastUpdateTime|lastTransitionTime|time):/;
+    // Save = server dry-run → diff → confirmation → real write → re-read to check it stuck
+    const save = async () => {
+      if (busy) return;
+      if (editor.value === original) { setStatus(T.editNoChange); return; }
+      const text = editor.value;
+      busy = true;
+      try {
+        const dry = await put(text, true);
+        delete dry.metadata?.managedFields;
+        const d = lineDiff(original.split('\n'), toYaml(dry).split('\n'));
+        const changed = d.filter((o) => o.t !== ' ' && !VOLATILE.test(o.s));
+        if (!changed.length) {
+          diffEl.innerHTML = note(T.editNoEffect, 'text-terminal-yellow');
+          setStatus(T.editCancelled, 'text-terminal-yellow');
+          return;
+        }
+        const shown = renderDiff(d);
+        diffEl.innerHTML = shown;
+        const n = String(changed.length);
+        if (await ask({ text: fmt(T.editConfirm, { n, o: objName(res, m) }), ok: T.editSave }) === null) { setStatus(T.editCancelled, 'text-terminal-yellow'); return; }
+        if (editor.value !== text) { setStatus(T.editDirty, 'text-terminal-yellow'); return; }
+        const r = await put(text, false);
+        const msg = fmt(T.editSaved, { t: new Date().toLocaleTimeString(), rv: r.metadata?.resourceVersion ?? '?' });
+        flash(msg, true);
+        await load();
+        diffEl.innerHTML = note(msg, 'text-terminal-green') + shown;
+        setStatus(msg, 'text-terminal-green');
+        // A controller (owner, Argo CD, operator…) may put things back within seconds
+        const wanted = d.filter((o) => o.t === '+' && !VOLATILE.test(o.s)).map((o) => o.s);
+        await new Promise((ok) => setTimeout(ok, 3000));
+        if (signal.aborted || editDirty) return;
+        const { o, mf } = await fetchObj();
+        const now = toYaml(o), lines = new Set(now.split('\n'));
+        const lost = wanted.filter((s) => !lines.has(s));
+        if (!lost.length) return;
+        const last = [...mf].sort((a: any, b: any) => String(b.time ?? '').localeCompare(String(a.time ?? '')))[0];
+        const who = last?.manager || managed || '?';
+        original = now; editor.value = now; editDirty = false;
+        diffEl.innerHTML = note(fmt(T.editReverted, { who }), 'text-terminal-red') + lost.map((s) => `<span class="d-del">- ${escapeHtml(s)}</span>`).join('\n');
+        setStatus(fmt(T.editReverted, { who }).split(':')[0], 'text-terminal-red');
+      } catch (e) { if (!signal.aborted) fail(e); }
+      finally { busy = false; }
+    };
+    editor.oninput = () => {
+      editDirty = editor.value !== original;
+      leaveArmed = false;
+      setStatus(editDirty ? T.editDirty : '', 'text-terminal-yellow');
+    };
+    editor.onkeydown = (e) => {
+      if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '  '); return; }
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 's' || e.key === 'Enter')) { e.preventDefault(); save(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); editor.blur(); }
+    };
+    saveBtn.addEventListener('click', save);
+    editSave = save;
+    reloadBtn.addEventListener('click', () => { if (!editDirty || leaveGuard() === false) load(); });
+    await load();
+    if (!signal.aborted) editor.focus();
+  }
+
+  // Native <dialog>: asks for confirmation (and optionally a value); null when cancelled
+  const dlg = $<HTMLDialogElement>('k8s-dialog'), dlgInput = $<HTMLInputElement>('k8s-dlg-input');
+  const dlgOk = $<HTMLButtonElement>('k8s-dlg-ok'), dlgCancel = $<HTMLButtonElement>('k8s-dlg-cancel');
+  function ask(o: { text: string; label?: string; value?: string; expect?: string; type?: string; ok: string; danger?: boolean }): Promise<string | null> {
+    $('k8s-dlg-text').textContent = o.text;
+    $('k8s-dlg-label').hidden = o.label === undefined;
+    $('k8s-dlg-ltext').textContent = o.label ?? '';
+    dlgInput.type = o.type ?? 'text';
+    dlgInput.min = '0';
+    dlgInput.value = o.value ?? '';
+    dlgOk.textContent = o.ok;
+    dlgCancel.textContent = T.cancel;
+    dlgOk.classList.toggle('!border-terminal-red/60', !!o.danger);
+    dlgOk.classList.toggle('!text-terminal-red', !!o.danger);
+    const check = () => { dlgOk.disabled = o.expect !== undefined && dlgInput.value !== o.expect; };
+    dlgInput.oninput = check;
+    check();
+    dlg.returnValue = '';
+    dlg.showModal();
+    (o.label !== undefined ? dlgInput : o.danger ? dlgCancel : dlgOk).focus();
+    if (o.label !== undefined) dlgInput.select();
+    return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok' ? dlgInput.value : null), { once: true }));
+  }
+
+  async function actDelete(row: Row, res: Res) {
+    if (!canWrite(res)) return;
+    const m = row.object.metadata, o = objName(res, m);
+    // Cluster-wide objects (namespaces, nodes, PVs, CRDs…): type the name
+    const typed = !res.namespaced;
+    const v = await ask({ text: fmt(T.delTitle, { o }), label: typed ? T.delTypeName : undefined, expect: typed ? m.name : undefined, ok: T.delete, danger: true });
+    if (v === null) return;
+    try {
+      await send(bridge!, 'DELETE', `${objectPath(res, m.namespace, m.name)}?propagationPolicy=Background`);
+      flash(fmt(T.delDone, { o }), true);
+      if (detail) closeDetail();
+    } catch (e) { flash((e as Error).message); }
+  }
+
+  async function actScale(row: Row, res: Res) {
+    if (!SCALABLE.includes(res.kind)) { flash(T.noScale); return; }
+    if (!canWrite(res)) return;
+    const m = row.object.metadata, o = objName(res, m);
+    const path = `${objectPath(res, m.namespace, m.name)}/scale`;
+    let cur = '';
+    try { cur = String((await getJson<any>(bridge!, path)).spec?.replicas ?? ''); } catch { /* shown empty */ }
+    const v = await ask({ text: fmt(T.scaleTitle, { o }), label: 'replicas', value: cur, type: 'number', ok: 'scale' });
+    if (v === null) return;
+    const n = Number(v);
+    if (!v.trim() || !Number.isInteger(n) || n < 0) { flash(T.badReplicas); return; }
+    try {
+      await send(bridge!, 'PATCH', path, JSON.stringify({ spec: { replicas: n } }), 'application/merge-patch+json');
+      flash(fmt(T.scaleDone, { o, n: String(n) }), true);
+    } catch (e) { flash((e as Error).message); }
+  }
+
+  async function actRestart(row: Row, res: Res) {
+    if (!RESTARTABLE.includes(res.kind)) { flash(T.noRestart); return; }
+    if (!canWrite(res)) return;
+    const m = row.object.metadata, o = objName(res, m);
+    if (await ask({ text: fmt(T.restartTitle, { o }), ok: 'restart' }) === null) return;
+    try {
+      // Same as kubectl rollout restart: a new pod-template annotation triggers a rolling update
+      await send(bridge!, 'PATCH', objectPath(res, m.namespace, m.name),
+        JSON.stringify({ spec: { template: { metadata: { annotations: { 'kubectl.kubernetes.io/restartedAt': new Date().toISOString() } } } } }),
+        'application/merge-patch+json');
+      flash(fmt(T.restartDone, { o }), true);
+    } catch (e) { flash((e as Error).message); }
+  }
+
+  // ── Sphere view: one point per object, grouped around hubs, live ──
+
+  const sphereEl = $('k8s-sphere'), canvas = $<HTMLCanvasElement>('k8s-canvas'), tipEl = $('k8s-tip');
+  const groupSel = $<HTMLSelectElement>('k8s-groupby'), sinfo = $('k8s-sinfo');
+  let mainView: 'table' | 'sphere' | 'board' | '3d' | 'flows' = 'table';
+  let lastView: 'table' | 'sphere' = 'table';
+  let groupBy = '';
+  let sphere: SphereGraph | null = null;
+  let sphereSig = '';
+  let sphereTimer = 0, sphereLast = 0;
+  $('k8s-groupby-label').textContent = T.groupBy;
+  $('k8s-sphere-help').textContent = T.sphereHelp;
+
+  const HEALTH = ['', 'warn', 'bad', 'done'];
+  const healthColor = () => {
+    const cs = getComputedStyle(document.documentElement);
+    return ['--t-green', '--t-yellow', '--t-red', '--t-gray'].map((v) => cs.getPropertyValue(v).trim());
+  };
+  $('k8s-health-legend').innerHTML = healthColor().map((c, i) =>
+    `<li class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:${c}"></span>${T.health[i]}</li>`).join('');
+
+  function showMain() {
+    listEl.hidden = mainView !== 'table';
+    sphereEl.hidden = mainView !== 'sphere';
+    boardEl.hidden = mainView !== 'board';
+    if (mainView === 'board') board.show(nsSel.value); else board.hide();
+    view3dEl.hidden = mainView !== '3d';
+    if (mainView === '3d') view3d.show(nsSel.value); else view3d.hide();
+    flowsEl.hidden = mainView !== 'flows';
+    if (mainView === 'flows') flowsView.show(nsSel.value); else flowsView.hide();
+    $('k8s-flowstoggle').classList.toggle('bg-terminal-green/20', mainView === 'flows');
+    $('k8s-boardtoggle').classList.toggle('bg-terminal-green/20', mainView === 'board');
+    $('k8s-3dtoggle').classList.toggle('bg-terminal-green/20', mainView === '3d');
+    $('k8s-viewtoggle').textContent = mainView === 'sphere' ? '▦ table' : '◍ sphere';
+    if (mainView === 'sphere') { scheduleSphere(true); pollActivity(); }
+  }
+
+  // ── Activity bars: events of the last hour (default), live CPU / memory (metrics-server), restarts ──
+
+  type Metric = 'events' | 'cpu' | 'mem' | 'restarts' | 'none';
+  const METRICS: Metric[] = ['events', 'cpu', 'mem', 'restarts', 'none'];
+  const metricSel = $<HTMLSelectElement>('k8s-metric'), metricNote = $('k8s-metric-note');
+  let metric: Metric = 'events';
+  /** kind/namespace/name → value */
+  let activity = new Map<string, number>();
+  let actTimer = 0;
+  let actCtl: AbortController | null = null;
+  $('k8s-metric-label').textContent = T.metric;
+  metricSel.innerHTML = METRICS.map((m) => `<option value="${m}">${T.metrics[m]}</option>`).join('');
+  metricSel.addEventListener('change', () => { metric = metricSel.value as Metric; syncUrl(); pollActivity(); });
+
+  const actKey = (kind: string, ns: string | undefined, name: string) => `${kind}/${ns ?? ''}/${name}`;
+  const QTY: Record<string, number> = { n: 1e-9, u: 1e-6, m: 1e-3, '': 1, k: 1e3, M: 1e6, G: 1e9, T: 1e12, Ki: 1024, Mi: 1024 ** 2, Gi: 1024 ** 3, Ti: 1024 ** 4 };
+  const qty = (v: string) => { const m = /^(\d+(?:\.\d+)?)([a-zA-Z]*)$/.exec(v ?? ''); return m ? Number(m[1]) * (QTY[m[2]] ?? 1) : 0; };
+
+  function fmtAct(v: number): string {
+    if (metric === 'cpu') return v < 1 ? `${Math.round(v * 1000)}m` : `${v.toFixed(2)} CPU`;
+    if (metric === 'mem') return v < 1024 ** 3 ? `${Math.round(v / 1024 ** 2)}Mi` : `${(v / 1024 ** 3).toFixed(2)}Gi`;
+    if (metric === 'events') return `${v} ${T.evUnit}`;
+    return String(v);
+  }
+
+  function actOf(r: Row): number {
+    if (metric === 'none') return 0;
+    if (metric === 'restarts') return parseInt(cell(r, 'restarts'), 10) || 0;
+    const m = r.object.metadata;
+    return activity.get(actKey(view.res.kind, m.namespace, m.name)) ?? 0;
+  }
+
+  function setNote(text: string) { metricNote.textContent = text; metricNote.hidden = !text; }
+
+  async function pollActivity() {
+    clearTimeout(actTimer);
+    actCtl?.abort();
+    if (mainView !== 'sphere' || detail || !bridge) return;
+    setNote('');
+    if (metric === 'restarts' || metric === 'none') { activity = new Map(); scheduleSphere(true); return; }
+    const ctl = new AbortController();
+    actCtl = ctl;
+    const v = view;
+    const nsPath = v.res.namespaced && v.ns ? `/namespaces/${encodeURIComponent(v.ns)}` : '';
+    const next = new Map<string, number>();
+    try {
+      if (metric === 'events') {
+        const l = await getJson<{ items: any[] }>(bridge, `/api/v1${nsPath}/events`, 'application/json', ctl.signal);
+        const since = Date.now() - 3600e3;
+        for (const e of l.items) {
+          const t = Date.parse(e.lastTimestamp ?? e.series?.lastObservedTime ?? e.eventTime ?? e.metadata?.creationTimestamp ?? '');
+          const o = e.involvedObject;
+          if (!(t >= since) || !o?.name) continue;
+          const k = actKey(o.kind, o.namespace || undefined, o.name);
+          next.set(k, (next.get(k) ?? 0) + (e.series?.count ?? e.count ?? 1));
+        }
+      } else if (v.res.kind === 'Pod' || v.res.kind === 'Node') {
+        const node = v.res.kind === 'Node';
+        const l = await getJson<{ items: any[] }>(bridge, `/apis/metrics.k8s.io/v1beta1${node ? '' : nsPath}/${node ? 'nodes' : 'pods'}`, 'application/json', ctl.signal);
+        const field = metric === 'cpu' ? 'cpu' : 'memory';
+        for (const it of l.items) {
+          const val = node ? qty(it.usage?.[field]) : (it.containers ?? []).reduce((n: number, c: any) => n + qty(c.usage?.[field]), 0);
+          next.set(actKey(v.res.kind, it.metadata.namespace, it.metadata.name), val);
+        }
+      } else setNote(T.metricsPodsOnly);
+      if (ctl.signal.aborted || view !== v) return;
+      activity = next;
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      activity = new Map();
+      setNote(e instanceof K8sError && (e.status === 404 || e.status === 503) && metric !== 'events' ? T.noMetrics : (e as Error).message);
+    }
+    scheduleSphere(true);
+    actTimer = window.setTimeout(pollActivity, metric === 'events' ? 20000 : 15000);
+  }
+
+  function toggleView() {
+    mainView = mainView === 'sphere' ? 'table' : 'sphere';
+    lastView = mainView;
+    if (detail) closeDetail(); else showMain();
+    syncUrl();
+  }
+  $('k8s-viewtoggle').addEventListener('click', toggleView);
+
+  // ── Health board: score, gauges, issues by priority ──
+  const boardEl = $('k8s-board');
+  const board = new HealthBoard(boardEl, {
+    lang: root.dataset.lang as Lang,
+    bridge: () => bridge,
+    onOpen: (kind, ns, name) => {
+      const res = all.find((r) => r.kind === kind && (kind !== 'Deployment' || r.group === 'apps'));
+      if (!res) return;
+      mainView = lastView = 'table';
+      open({ res, ns: res.namespaced ? ns ?? '' : '', sel: { field: `metadata.name=${name}` } }, true);
+    },
+    onScope: (ns) => {
+      if (![...nsSel.options].some((o) => o.value === ns)) nsSel.add(new Option(ns, ns));
+      nsSel.value = ns;
+      nsSel.dispatchEvent(new Event('change'));
+    },
+  });
+  function toggleBoard() {
+    mainView = mainView === 'board' ? lastView : 'board';
+    if (detail) closeDetail(); else showMain();
+    syncUrl();
+  }
+  $('k8s-boardtoggle').addEventListener('click', toggleBoard);
+
+  // ── 3D view (Babylon.js, loaded on first use) ──
+  const view3dEl = $('k8s-3d');
+  const view3d = new Cluster3DView(view3dEl, {
+    lang: root.dataset.lang as Lang,
+    bridge: () => bridge,
+    onOpen: (kind, ns, name) => {
+      const res = all.find((r) => r.kind === kind && ['', 'apps', 'batch'].includes(r.group));
+      if (!res) return;
+      mainView = lastView = 'table';
+      open({ res, ns: res.namespaced ? ns ?? '' : '', sel: { field: `metadata.name=${name}` } }, true);
+    },
+  });
+  function toggle3d() {
+    mainView = mainView === '3d' ? lastView : '3d';
+    if (detail) closeDetail(); else showMain();
+    syncUrl();
+  }
+  $('k8s-3dtoggle').addEventListener('click', toggle3d);
+
+  // ── Network flows (bridge --flows) ──
+  const flowsEl = $('k8s-flows');
+  const flowsView = new FlowsView(flowsEl, {
+    lang: root.dataset.lang as Lang,
+    bridge: () => bridge,
+    info: () => info,
+    onOpen: (kind, ns, name) => {
+      const res = all.find((r) => r.kind === kind && r.group === '');
+      if (!res) return;
+      mainView = lastView = 'table';
+      open({ res, ns: res.namespaced ? ns ?? '' : '', sel: { field: `metadata.name=${name}` } }, true);
+    },
+  });
+  function toggleFlows() {
+    mainView = mainView === 'flows' ? lastView : 'flows';
+    if (detail) closeDetail(); else showMain();
+    syncUrl();
+  }
+  $('k8s-flowstoggle').addEventListener('click', toggleFlows);
+
+  function groupKeys(): string[] {
+    const keys = ['namespace', 'status'];
+    if (view.res.kind === 'Pod') keys.push('owner', 'node', 'app');
+    else if (cols.some((c) => c.name.toLowerCase() === 'node')) keys.push('node');
+    return view.res.namespaced ? keys : keys.filter((k) => k !== 'namespace');
+  }
+
+  function fillGroupBy() {
+    const keys = groupKeys();
+    const def = view.res.namespaced && !view.ns ? 'namespace' : view.res.kind === 'Pod' ? 'owner' : 'status';
+    if (!keys.includes(groupBy)) groupBy = def;
+    groupSel.innerHTML = keys.map((k) => `<option value="${k}" ${k === groupBy ? 'selected' : ''}>${T.groups[k as keyof typeof T.groups]}</option>`).join('');
+  }
+  groupSel.addEventListener('change', () => { groupBy = groupSel.value; syncUrl(); scheduleSphere(true); });
+
+  const cell = (r: Row, name: string) => {
+    const i = cols.findIndex((c) => c.name.toLowerCase() === name);
+    return i < 0 ? '' : String(r.cells[i] ?? '');
+  };
+
+  function ownerOf(r: Row) {
+    const m = r.object.metadata as any;
+    const o = m.ownerReferences?.find((x: any) => x.controller) ?? m.ownerReferences?.[0];
+    if (!o) return T.bare;
+    const hash = m.labels?.['pod-template-hash'];
+    if (o.kind === 'ReplicaSet' && hash && o.name.endsWith(`-${hash}`)) return `deploy/${o.name.slice(0, -hash.length - 1)}`;
+    // CronJob jobs are named <cronjob>-<scheduled minute>
+    const cj = o.kind === 'Job' && String(o.name).match(/^(.+)-\d{8,}$/);
+    if (cj) return `cronjob/${cj[1]}`;
+    return `${String(o.kind).toLowerCase()}/${o.name}`;
+  }
+
+  function groupOf(r: Row): string {
+    const m = r.object.metadata;
+    switch (groupBy) {
+      case 'namespace': return m.namespace || '—';
+      case 'node': return cell(r, 'node') || '—';
+      case 'owner': return ownerOf(r);
+      case 'app': return m.labels?.['app.kubernetes.io/name'] ?? m.labels?.app ?? m.labels?.['k8s-app'] ?? '—';
+      default: return cell(r, 'status') || T.health[HEALTH.indexOf(rowHealth(cols, r.cells))];
+    }
+  }
+
+  function scheduleSphere(now = false) {
+    if (mainView !== 'sphere' || detail) return;
+    clearTimeout(sphereTimer);
+    const wait = now ? 0 : Math.max(0, 1500 - (Date.now() - sphereLast));
+    sphereTimer = window.setTimeout(() => { sphereLast = Date.now(); updateSphere(now); }, wait);
+  }
+
+  function updateSphere(force: boolean) {
+    const colors = healthColor();
+    const re = filterPred();
+    const list = [...rows.values()]
+      .filter((r) => !re || re(r))
+      .sort((a, b) => a.object.metadata.name.localeCompare(b.object.metadata.name))
+      .slice(0, 4000);
+    const acts = list.map(actOf);
+    const max = Math.max(0, ...acts);
+    $('k8s-metric-max').textContent = metric === 'none' ? '–' : fmtAct(max);
+    // Log-like scale: small values stay visible next to a big one
+    const barOf = (v: number) => (max > 0 && v > 0 ? Math.round(100 * Math.log1p((9 * v) / max) / Math.log1p(9)) / 100 : 0);
+    const items: SphereItem[] = list.map((r, idx) => {
+      const h = HEALTH.indexOf(rowHealth(cols, r.cells));
+      const restarts = parseInt(cell(r, 'restarts'), 10) || 0;
+      const ready = cell(r, 'ready').match(/^(\d+)\/(\d+)$/);
+      const notReady = ready && Number(ready[1]) < Number(ready[2]) && h === 0;
+      return {
+        id: r.object.metadata.uid, label: r.object.metadata.name, group: groupOf(r),
+        color: colors[h], size: (list.length < 150 ? 4 : 2.6) + Math.min(6, 1.6 * Math.sqrt(restarts)), ring: notReady ? colors[1] : undefined, bar: barOf(acts[idx]), data: r,
+      };
+    });
+    const sig = items.map((i) => `${i.id}|${i.group}|${i.color}|${i.size}|${i.ring ?? ''}|${i.bar}`).join(';') + groupBy;
+    if (!force && sig === sphereSig) return;
+    sphereSig = sig;
+    sphere ??= new SphereGraph(canvas, {
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      hubColor: '#9ca3af',
+      onSelect: sphereSelect,
+      onHover: (sel, x, y) => {
+        if (!sel) { tipEl.hidden = true; return; }
+        tipEl.textContent = sel.kind === 'group' ? `${sel.group} — ${sel.items.length}` : rowSummary(sel.item.data as Row);
+        tipEl.style.left = `${Math.max(0, Math.min(x + 14, (tipEl.parentElement?.clientWidth ?? 0) - 280))}px`;
+        tipEl.style.top = `${y + 14}px`;
+        tipEl.hidden = false;
+      },
+    });
+    sphere.setData(items, true);
+    $('k8s-sgroups').innerHTML = sphere.groups.map((g) =>
+      `<li><button type="button" data-group="${escapeHtml(g.name)}" class="w-full flex gap-2 text-left px-1 rounded hover:bg-terminal-green/10 text-terminal-white"><span class="flex-1 truncate">${escapeHtml(g.name)}</span><span class="text-terminal-dim">${g.count}</span></button></li>`).join('');
+  }
+
+  const lang = root.dataset.lang as Lang;
+  const FS_L = {
+    fr: { order: (m: string) => `tri : erreurs d’abord, puis ${m} ↓, puis nom`, plain: 'tri : erreurs d’abord, puis nom' },
+    en: { order: (m: string) => `sorted by errors first, then ${m} ↓, then name`, plain: 'sorted by errors first, then name' },
+    es: { order: (m: string) => `orden: errores primero, luego ${m} ↓, luego nombre`, plain: 'orden: errores primero, luego nombre' },
+  }[lang];
+  const HEALTH_RANK = [1, 2, 3, 0]; // ok, warn, bad, done → bad first
+  const fsView = sphereFullscreen({
+    canvas, detail: sinfo, lang,
+    title: () => `${view.res.kind}${view.ns ? ` · ${view.ns}` : ''}`,
+    order: () => (metric === 'none' ? FS_L.plain : FS_L.order(T.metrics[metric])),
+    sort: (x, y) => {
+      const a = x.data as Row, b = y.data as Row;
+      const ha = HEALTH_RANK[HEALTH.indexOf(rowHealth(cols, a.cells))], hb = HEALTH_RANK[HEALTH.indexOf(rowHealth(cols, b.cells))];
+      return hb - ha || (metric === 'none' ? 0 : actOf(b) - actOf(a)) || x.label.localeCompare(y.label);
+    },
+    row: (it) => {
+      const r = it.data as Row;
+      const m = r.object.metadata;
+      const status = cell(r, 'status') || T.health[HEALTH.indexOf(rowHealth(cols, r.cells))];
+      const v = metric === 'none' ? 0 : actOf(r);
+      return {
+        primary: m.name,
+        secondary: [m.namespace, status, cell(r, 'ready'), cell(r, 'node')].filter(Boolean).join(' · '),
+        value: v ? fmtAct(v) : undefined,
+        valueClass: 'text-terminal-yellow',
+      };
+    },
+  });
+
+  $('k8s-sgroups').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button[data-group]') as HTMLElement | null;
+    if (b) sphere?.focusGroup(b.dataset.group!);
+  });
+
+  function rowSummary(r: Row) {
+    const m = r.object.metadata;
+    const vc = cols.map((c, i) => ({ c, i })).filter(({ c }) => c.name !== 'Name');
+    const act = mainView === 'sphere' && metric !== 'none' && metric !== 'restarts' ? [`${T.metrics[metric]}: ${fmtAct(actOf(r))}`] : [];
+    return [`${m.namespace ? m.namespace + '/' : ''}${m.name}`, ...vc.map(({ c, i }) => `${c.name}: ${cellText(r, c, i)}`), ...act].join('\n');
+  }
+
+  function sphereSelect(sel: Selection) {
+    if (!sel) { sinfo.hidden = true; return; }
+    sinfo.hidden = false;
+    if (sel.kind === 'item') {
+      const r = sel.item.data as Row;
+      selUid = r.object.metadata.uid;
+      sinfo.textContent = rowSummary(r) + (fsView.isOpen ? '' : '\n\nenter · d · y' + (view.res.kind === 'Pod' ? ' · l · s' : ''));
+    } else {
+      const counts = [0, 0, 0, 0];
+      for (const it of sel.items) counts[HEALTH.indexOf(rowHealth(cols, (it.data as Row).cells))]++;
+      sinfo.textContent = `${sel.group}\n${sel.items.length} ${view.res.resource}\n` +
+        counts.map((n, i) => (n ? `  ${T.health[i]}: ${n}` : '')).filter(Boolean).join('\n');
+    }
+  }
+
+  // ── Command bar, filter, namespace ──
+
+  function runCommand(text: string) {
+    const parts = text.trim().replace(/^:/, '').split(/\s+/).filter(Boolean);
+    if (!parts.length) return;
+    let ns = view.ns, label: string | undefined, name = '';
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (p === '-n' || p === '--namespace') ns = parts[++i] ?? '';
+      else if (p === '-A' || p === '--all-namespaces') ns = '';
+      else if (p === '-l' || p === '--selector') label = parts[++i];
+      else if (!name) name = p;
+    }
+    const res = resolve(all, name || resLabel(view.res));
+    if (!res) { flash(fmt(T.unknownRes, { r: name })); return; }
+    crumbs.length = 0;
+    if (mainView === 'board' || mainView === '3d' || mainView === 'flows') mainView = lastView;
+    open({ res, ns, sel: label ? { label } : {} });
+  }
+
+  cmdIn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { runCommand(cmdIn.value); cmdIn.value = ''; cmdIn.blur(); }
+    if (e.key === 'Escape') { cmdIn.value = ''; cmdIn.blur(); }
+  });
+  filterIn.addEventListener('input', render);
+  // Labels: -l k=a|b tokens in the filter, written by the 🏷 picker from the labels of the listed objects
+  const labelPicker = new TagPicker($('k8s-labels'), filterIn, () => [...rows.values()].map((r) => r.object.metadata.labels), {
+    format: (k, vs) => `-l ${k}=${vs.join('|')}`,
+    parse: (text) => {
+      const sel = new Map<string, Set<string>>();
+      const rest: string[] = [];
+      const toks = text.split(/\s+/).filter(Boolean);
+      for (let i = 0; i < toks.length; i++) {
+        if (toks[i] !== '-l' || !toks[i + 1]) { rest.push(toks[i]); continue; }
+        const other: string[] = [];
+        for (const part of toks[++i].split(',')) {
+          const m = part.match(/^([^=!]+)=(.+)$/);
+          if (m) for (const v of m[2].split('|')) (sel.get(m[1]) ?? sel.set(m[1], new Set()).get(m[1])!).add(v);
+          else other.push(part);
+        }
+        if (other.length) rest.push('-l', other.join(','));
+      }
+      return { sel, rest: rest.join(' ') };
+    },
+  }, root.dataset.lang as Lang);
+
+  // ── Filter help: opens with "?" or while the filter has focus and is empty; examples are clickable ──
+  const fhelp = $('k8s-fhelp'), fhelpBtn = $('k8s-fhelp-btn');
+  let fhelpPinned = false;
+  function renderFHelp() {
+    const colNames = cols.map((c) => c.name.toLowerCase().replace(/\s+/g, ''));
+    fhelp.innerHTML = `<p class="text-terminal-dim mb-2">${escapeHtml(T.fhelp.title)}</p>
+      <table class="w-full border-separate" style="border-spacing: 0 2px">${T.fhelp.rows.map(([syn, desc, ex]) =>
+        `<tr><td class="pr-3 align-top whitespace-nowrap text-terminal-yellow">${escapeHtml(syn)}</td><td class="pr-3 align-top">${escapeHtml(desc)}</td>` +
+        `<td class="align-top whitespace-nowrap"><button type="button" data-ex="${escapeHtml(ex)}" class="text-terminal-green hover:underline">${escapeHtml(ex)}</button></td></tr>`).join('')}</table>` +
+      (colNames.length ? `<p class="mt-2 text-terminal-dim">${escapeHtml(T.fhelp.cols)} : <span class="text-terminal-white">${colNames.map(escapeHtml).join(' · ')}</span></p>` : '') +
+      `<p class="mt-2 text-right"><button type="button" data-close class="text-terminal-dim hover:text-terminal-white">${escapeHtml(T.fhelp.close)}</button></p>`;
+  }
+  function showFHelp(on: boolean) {
+    if (on) renderFHelp();
+    fhelp.hidden = !on;
+    fhelpBtn.setAttribute('aria-expanded', String(on));
+  }
+  fhelpBtn.addEventListener('click', () => { fhelpPinned = fhelp.hidden; showFHelp(fhelpPinned); if (fhelpPinned) filterIn.focus(); });
+  // mousedown: keep the filter focused while clicking inside the panel
+  fhelp.addEventListener('mousedown', (e) => e.preventDefault());
+  fhelp.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-close]')) { fhelpPinned = false; showFHelp(false); return; }
+    const ex = (t.closest('[data-ex]') as HTMLElement | null)?.dataset.ex;
+    if (ex === undefined) return;
+    filterIn.value = ex;
+    filterIn.focus();
+    render();
+  });
+  filterIn.addEventListener('focus', () => { if (!filterIn.value) showFHelp(true); });
+  filterIn.addEventListener('input', () => { if (filterIn.value && !fhelpPinned) showFHelp(false); });
+  filterIn.addEventListener('blur', () => { if (!fhelpPinned) showFHelp(false); });
+  document.addEventListener('click', (e) => {
+    if (!fhelp.hidden && !(e.target as HTMLElement).closest('#k8s-fhelp, #k8s-fhelp-btn, #k8s-filter')) { fhelpPinned = false; showFHelp(false); }
+  });
+  filterIn.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { filterIn.value = ''; fhelpPinned = false; showFHelp(false); render(); filterIn.blur(); }
+    if (e.key === 'Enter') filterIn.blur();
+  });
+  nsSel.addEventListener('change', () => { crumbs.length = 0; open({ ...view, ns: nsSel.value, sel: {}, title: undefined }); });
+
+  document.addEventListener('keydown', (e) => {
+    if (appEl.hidden || dlg.open || fsView.isOpen) return;
+    const t = e.target as HTMLElement;
+    if (t.matches('input, select, textarea')) return;
+    if (e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'd') {
+      const row = detail?.row ?? current();
+      if (row) { e.preventDefault(); actDelete(row, detail?.res ?? view.res); }
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && detail?.mode === 'edit' && editSave) { e.preventDefault(); editSave(); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const r = current();
+    const keys: Record<string, () => void> = {
+      ':': () => cmdIn.focus(),
+      '/': () => filterIn.focus(),
+      '?': () => fhelpBtn.click(),
+      Escape: back,
+    };
+    keys.h = toggleBoard;
+    keys['3'] = toggle3d;
+    keys.f = toggleFlows;
+    if ((mainView === 'board' || mainView === '3d' || mainView === 'flows') && !detail) { keys.v = toggleView; const fn = keys[e.key]; if (fn) { e.preventDefault(); fn(); } return; }
+    if (!detail) Object.assign(keys, {
+      j: () => select(1), ArrowDown: () => select(1), k: () => select(-1), ArrowUp: () => select(-1),
+      PageDown: () => select(20), PageUp: () => select(-20), g: () => select('first'), G: () => select('last'),
+      Enter: drill, w: () => { wide = !wide; render(); }, v: toggleView,
+      E: openEvents,
+      o: sortNext,
+      O: () => { if (sortBy !== -1) { sortDir = -sortDir; render(); } },
+      N: () => { const i = cols.findIndex((c) => c.name === 'Name'); if (i >= 0) { if (sortBy !== i) { sortBy = i; sortDir = 1; } else sortDir = -sortDir; render(); } },
+      A: () => { const i = cols.findIndex((c) => c.name === 'Age'); if (i >= 0) { if (sortBy !== i) { sortBy = i; sortDir = 1; } else sortDir = -sortDir; render(); } },
+      n: () => { nsSel.focus(); try { nsSel.showPicker(); } catch { /* older browsers: focus only */ } },
+      '0': () => { crumbs.length = 0; open({ ...view, ns: '', sel: {}, title: undefined }); },
+    });
+    if (r || detail) Object.assign(keys, {
+      y: () => openDetail(detail?.row ?? r!, 'yaml'),
+      d: () => openDetail(detail?.row ?? r!, 'describe'),
+      l: () => openDetail(detail?.row ?? r!, 'logs'),
+      s: () => openDetail(detail?.row ?? r!, 'shell'),
+      X: () => openDetail(detail?.row ?? r!, 'why'),
+      e: () => openDetail(detail?.row ?? r!, 'edit'),
+      S: () => actScale(detail?.row ?? r!, detail?.res ?? view.res),
+      R: () => actRestart(detail?.row ?? r!, detail?.res ?? view.res),
+    });
+    const fn = keys[e.key];
+    if (fn) { e.preventDefault(); fn(); }
+  });
+
+  // ── Start ──
+  const b = loadBridge();
+  if (b) connect(b); else showConnect();
+</script>
