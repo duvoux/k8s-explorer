@@ -14,7 +14,7 @@ const sha = createHash('sha256').update(bridge).digest('hex');
 const kib = Math.round(bridge.length / 1024);
 const lines = bridge.toString('utf8').split('\n').length;
 // Public repository: shown once it exists (empty = not published yet)
-const REPO = '';
+const REPO = 'https://github.com/duvoux/k8s-explorer';
 const page = lang === 'fr' ? '/k8s' : `/${lang}/k8s`;
 
 type Row = [string, string];
