@@ -1,0 +1,93 @@
+# Builds the bridge as a standalone executable (Python inside, nothing to install) for Linux, macOS
+# and Windows, on amd64 and arm64, and runs it for real on each target (scripts/smoke-bridge.py) before keeping it.
+# Manual run: binaries as workflow artifacts. Tag v*: a GitHub Release with the binaries, SHA256SUMS and a
+# build provenance attestation (gh attestation verify <file> --repo ${{ github.repository }}).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NAME: k8s-bridge
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: linux-amd64 }        # old glibc: runs on newer distributions too
+          - { os: ubuntu-22.04-arm, target: linux-arm64 }
+          - { os: macos-15-intel, target: macos-amd64 }
+          - { os: macos-15, target: macos-arm64 }
+          - { os: windows-2025, target: windows-amd64 }
+          - { os: windows-11-arm, target: windows-arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: azure/setup-kubectl@v4  # the smoke test runs kubectl proxy (no cluster)
+      - name: Tools
+        run: python -m pip install --disable-pip-version-check 'pyinstaller>=6,<7'
+      - name: Build
+        run: |
+          ext=""; [ "$RUNNER_OS" = Windows ] && ext=".exe"
+          out="$NAME-${{ matrix.target }}$ext"
+          python -m PyInstaller --onefile --noconfirm --log-level WARN --name "$NAME-${{ matrix.target }}" public/k8s/k8s-bridge.py
+          echo "OUT=dist/$out" >> "$GITHUB_ENV"
+          ls -l "dist/$out"
+          python -c "import platform, PyInstaller; print(platform.platform(), platform.machine(), 'PyInstaller', PyInstaller.__version__)"
+      - name: Smoke test
+        run: python scripts/smoke-bridge.py k8s "$OUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}-${{ matrix.target }}
+          path: ${{ env.OUT }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/${{ env.NAME }}-*
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          src=$(sha256sum public/k8s/k8s-bridge.py | cut -d' ' -f1)
+          {
+            echo "Standalone builds of \`public/k8s/k8s-bridge.py\` (SHA-256 \`$src\`, the script https://duvoux.net/k8s serves), built by this workflow and started for real on each target before release."
+            echo
+            echo "Download the file for your system, then: \`chmod +x\` it on Linux and macOS, and run it with the same options as the script (\`--help\`)."
+            echo "The binaries are not signed: on macOS, \`xattr -d com.apple.quarantine <file>\` (or right click → Open); on Windows, SmartScreen → More info → Run anyway."
+            echo
+            echo "Check a download: \`sha256sum -c SHA256SUMS --ignore-missing\` and \`gh attestation verify <file> --repo ${{ github.repository }}\`."
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
