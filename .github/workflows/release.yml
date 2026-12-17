@@ -1,5 +1,6 @@
 # Builds the bridge as a standalone executable (Python inside, nothing to install) for Linux, macOS
 # and Windows, on amd64 and arm64, and runs it for real on each target (scripts/smoke-bridge.py) before keeping it.
+# Then the desktop app (src-tauri/: the page plus that bridge) for the same targets.
 # Manual run: binaries as workflow artifacts. Tag v*: a GitHub Release with the binaries, SHA256SUMS and a
 # build provenance attestation (gh attestation verify <file> --repo ${{ github.repository }}).
 name: release
@@ -55,8 +56,69 @@ jobs:
           path: ${{ env.OUT }}
           if-no-files-found: error
 
-  release:
+  # The desktop app (Tauri): the page built from this repository plus the bridge built above, for each target
+  app:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: linux-amd64, triple: x86_64-unknown-linux-gnu, bundles: 'deb,appimage' }
+          - { os: ubuntu-22.04-arm, target: linux-arm64, triple: aarch64-unknown-linux-gnu, bundles: deb }  # linuxdeploy (AppImage) fails on arm64
+          - { os: macos-15-intel, target: macos-amd64, triple: x86_64-apple-darwin, bundles: 'app,dmg' }
+          - { os: macos-15, target: macos-arm64, triple: aarch64-apple-darwin, bundles: 'app,dmg' }
+          - { os: windows-2025, target: windows-amd64, triple: x86_64-pc-windows-msvc, bundles: nsis }
+          - { os: windows-11-arm, target: windows-arm64, triple: aarch64-pc-windows-msvc, bundles: nsis }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.NAME }}-${{ matrix.target }}
+          path: bridge
+      - name: Bridge as the app's sidecar
+        run: |
+          ext=""; [ "$RUNNER_OS" = Windows ] && ext=".exe"
+          mv "bridge/$NAME-${{ matrix.target }}$ext" "src-tauri/binaries/$NAME-${{ matrix.triple }}$ext"
+          chmod +x "src-tauri/binaries/$NAME-${{ matrix.triple }}$ext"
+      - name: Build
+        run: |
+          npm ci --no-audit --no-fund
+          ./node_modules/.bin/tauri build --bundles "${{ matrix.bundles }}"
+      - name: Collect
+        run: |
+          b=src-tauri/target/release/bundle; mkdir -p out
+          shopt -s nullglob
+          for f in $b/dmg/*.dmg; do cp "$f" "out/k8s-explorer-${{ matrix.target }}.dmg"; done
+          for f in $b/deb/*.deb; do cp "$f" "out/k8s-explorer-${{ matrix.target }}.deb"; done
+          for f in $b/appimage/*.AppImage; do cp "$f" "out/k8s-explorer-${{ matrix.target }}.AppImage"; done
+          for f in $b/nsis/*-setup.exe; do cp "$f" "out/k8s-explorer-${{ matrix.target }}-setup.exe"; done
+          ls -l out
+          [ -n "$(ls out)" ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: [build, app]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -76,13 +138,15 @@ jobs:
           cat SHA256SUMS
       - uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/${{ env.NAME }}-*
+          subject-path: dist/k8s-*
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           src=$(sha256sum public/k8s/k8s-bridge.py | cut -d' ' -f1)
           {
+            echo "**K8s Explorer, the desktop app**: \`k8s-explorer-*\` (macOS .dmg, Windows -setup.exe, Linux .deb or .AppImage). It opens the explorer in its own window, already connected to the bridge it starts; with no options it offers every context of your kubeconfig, read-only. It needs kubectl. Options go to the bridge, e.g. \`open -a \"K8s Explorer\" --args --context dev --write\`."
+            echo
             echo "Standalone builds of \`public/k8s/k8s-bridge.py\` (SHA-256 \`$src\`, the script https://duvoux.net/k8s serves), built by this workflow and started for real on each target before release."
             echo
             echo "Download the file for your system, then: \`chmod +x\` it on Linux and macOS, and run it with the same options as the script (\`--help\`)."

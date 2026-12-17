@@ -88,6 +88,8 @@ def parse_args():
                    help="extra allowed page origin, e.g. http://localhost:4321 for `make dev`")
     p.add_argument("--no-default-origin", action="store_true",
                    help="do not allow https://duvoux.net: only the --origin pages (your own build of the page)")
+    p.add_argument("--exit-on-stdin-eof", action="store_true",
+                   help="stop when standard input closes (used by the desktop app, so the bridge never outlives it)")
     p.add_argument("--flows", nargs="?", const="auto", choices=["auto", "conntrack", "ebpf", "hubble"],
                    help="network flows: Hubble if Cilium runs, else install the k8s-flows agent (removed at exit)")
     p.add_argument("--flows-image", default="alpine:3.21",
@@ -1078,6 +1080,18 @@ def main():
         sys.exit(0)
 
     signal.signal(signal.SIGTERM, stop)
+    if args.exit_on_stdin_eof:  # the app holds our stdin: when it quits or crashes, clean up (kubectl proxy, flows agent) and stop
+        def watch():
+            try:
+                while sys.stdin.buffer.read(4096):
+                    pass
+            except (OSError, ValueError):
+                pass
+            try:
+                cleanup()
+            finally:
+                os._exit(0)
+        threading.Thread(target=watch, daemon=True).start()
     if len(contexts) > 1:
         print(f"{len(contexts)} contexts, switch in the page: " + ", ".join(c["id"] for c in contexts))
     print(f"k8s-bridge {VERSION} — context: {cfg['context'] or 'none yet, choose one in the page'} — "

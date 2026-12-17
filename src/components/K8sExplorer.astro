@@ -19,6 +19,8 @@ const S = {
     address: 'Adresse du pont', token: 'Jeton', connect: 'Se connecter',
     security: 'Votre navigateur parle directement au pont sur 127.0.0.1, avec vos droits kubeconfig : rien ne passe par duvoux.net. Le pont est en lecture seule par défaut (jamais de port-forward ; shell dans les pods seulement avec --exec, modifications seulement avec --write, un objet à la fois, chacune affichée dans le terminal), masque les valeurs des secrets et n’accepte que cette page, avec le jeton. Ctrl+C l’arrête.',
     secMore: 'Modèle de sécurité, empreinte du pont et code source →',
+    app: 'Sans navigateur ni Python : l’app de bureau K8s Explorer (macOS, Windows, Linux) embarque cette page et le pont, et s’ouvre déjà connectée (kubectl reste nécessaire).',
+    appLink: 'Télécharger l’app →',
     browser: 'Chrome demande l’autorisation d’accéder aux appareils du réseau local : acceptez-la. Safari bloque ces connexions.',
     demoTry: '▶ essayer sans cluster', demoNote: 'un cluster fictif simulé dans votre navigateur : pods, flux réseau, logs, shell, modifications, rien de réel.',
     demoBanner: 'DÉMO — données fictives, simulées dans votre navigateur. Vos modifications sont perdues au rechargement.',
@@ -34,6 +36,8 @@ const S = {
     address: 'Bridge address', token: 'Token', connect: 'Connect',
     security: 'Your browser talks straight to the bridge on 127.0.0.1, with your kubeconfig rights: nothing goes through duvoux.net. The bridge is read-only by default (never port-forward; a shell in pods only with --exec, changes only with --write, one object at a time, each printed in the terminal), hides secret values and only accepts this page, with the token. Ctrl+C stops it.',
     secMore: 'Security model, bridge fingerprint and source code →',
+    app: 'No browser, no Python: the K8s Explorer desktop app (macOS, Windows, Linux) carries this page and the bridge, and opens already connected (kubectl is still needed).',
+    appLink: 'Download the app →',
     browser: 'Chrome asks for permission to access devices on your local network: allow it. Safari blocks these connections.',
     demoTry: '▶ try it without a cluster', demoNote: 'a fictitious cluster simulated in your browser: pods, network flows, logs, shell, changes, nothing real.',
     demoBanner: 'DEMO — fictitious data, simulated in your browser. Your changes are lost on reload.',
@@ -49,6 +53,8 @@ const S = {
     address: 'Dirección del puente', token: 'Token', connect: 'Conectar',
     security: 'Su navegador habla directamente con el puente en 127.0.0.1, con sus permisos kubeconfig: nada pasa por duvoux.net. El puente es de solo lectura por defecto (nunca port-forward; shell en los pods solo con --exec, cambios solo con --write, un objeto a la vez, cada uno mostrado en el terminal), oculta los valores de los secrets y solo acepta esta página, con el token. Ctrl+C lo detiene.',
     secMore: 'Modelo de seguridad, huella del puente y código fuente →',
+    app: 'Sin navegador ni Python: la app de escritorio K8s Explorer (macOS, Windows, Linux) incluye esta página y el puente, y se abre ya conectada (kubectl sigue siendo necesario).',
+    appLink: 'Descargar la app →',
     browser: 'Chrome pide permiso para acceder a los dispositivos de la red local: acéptelo. Safari bloquea estas conexiones.',
     demoTry: '▶ probar sin clúster', demoNote: 'un clúster ficticio simulado en su navegador: pods, flujos de red, logs, shell, cambios, nada real.',
     demoBanner: 'DEMO — datos ficticios, simulados en su navegador. Sus cambios se pierden al recargar.',
@@ -80,6 +86,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     </form>
     <p class="text-terminal-dim text-xs mt-4">🔒 {S.security} <a href={lang === 'fr' ? '/k8s/securite' : `/${lang}/k8s/securite`} class="text-terminal-cyan underline">{S.secMore}</a></p>
     <p class="text-terminal-dim text-xs mt-1">{S.browser}</p>
+    <p class="text-terminal-dim text-xs mt-1">🖥 {S.app} <a href="https://github.com/duvoux/k8s-explorer/releases/latest" class="text-terminal-cyan underline">{S.appLink}</a></p>
   </section>
 
   <section id="k8s-app" hidden>

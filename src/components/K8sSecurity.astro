@@ -51,6 +51,12 @@ const C: Record<Props['lang'], { title: string; intro: string; back: string; dem
         'L’image est alpine:3.21 (modifiable avec --flows-image). Au démarrage, le pod installe python3 (et bpftrace) avec apk depuis les miroirs Alpine. Limite connue : l’image n’est pas épinglée par empreinte et les paquets sont téléchargés au démarrage.',
         'Le pont le retire à Ctrl+C ; --flows-remove retire un agent resté en place. N’utilisez pas --flows là où un DaemonSet privilégié n’est pas acceptable.',
       ] },
+      { h: 'L’app de bureau', list: [
+        'L’app K8s Explorer (dépôt public, onglet Releases) embarque la page et le pont, construits par un workflow GitHub depuis le code public, avec une attestation de provenance (gh attestation verify) et les SHA-256. kubectl reste nécessaire : sur macOS, l’app le cherche dans le PATH de votre shell de connexion.',
+        'Elle lance le pont sur un port libre de 127.0.0.1 et ouvre la page déjà connectée. Le pont n’accepte que l’origine de l’app (pas duvoux.net). Quand l’app se ferme, même après un plantage, il arrête son kubectl proxy, retire l’agent --flows qu’il a installé, et s’arrête. La page n’a aucun accès au côté natif de l’app : elle parle au pont en HTTP et WebSocket, comme dans un navigateur.',
+        'Sans option, l’app propose tous les contextes de votre kubeconfig, en lecture seule ; les options passées à l’app vont au pont (--kubeconfig, --context, --write, --exec, --flows…).',
+        'Elle n’est pas signée par un éditeur Apple ou Microsoft : macOS et Windows demandent une confirmation au premier lancement.',
+      ] },
       { h: 'Appels vers l’extérieur', list: [
         'Le pont n’en fait qu’un : le whois d’une adresse IP publique, seulement quand vous cliquez dessus dans la vue des flux (RDAP via rdap.org, plus le DNS inverse). Les adresses privées ne sont jamais envoyées.',
         'Dans le navigateur, la Content-Security-Policy de /k8s n’autorise les connexions que vers le site lui-même et la boucle locale (127.0.0.1, localhost).',
@@ -93,6 +99,12 @@ const C: Record<Props['lang'], { title: string; intro: string; back: string; dem
         'The image is alpine:3.21 (change it with --flows-image). At start the pod installs python3 (and bpftrace) with apk from the Alpine mirrors. Known limit: the image is not pinned by digest, and the packages are fetched at start.',
         'The bridge removes it at Ctrl+C; --flows-remove removes a leftover one. Don\'t use --flows where a privileged DaemonSet is not acceptable.',
       ] },
+      { h: 'The desktop app', list: [
+        'The K8s Explorer app (public repository, Releases tab) carries the page and the bridge, built by a GitHub workflow from the public code, with a build provenance attestation (gh attestation verify) and the SHA-256. kubectl is still needed: on macOS the app looks for it in your login shell\'s PATH.',
+        'It starts the bridge on a free port of 127.0.0.1 and opens the page already connected. The bridge accepts only the app\'s origin (not duvoux.net). When the app quits, even after a crash, the bridge stops its kubectl proxy, removes the --flows agent it installed, and exits. The page has no access to the app\'s native side: it talks to the bridge over HTTP and WebSocket, as in a browser.',
+        'With no options the app offers every context of your kubeconfig, read-only; options given to the app go to the bridge (--kubeconfig, --context, --write, --exec, --flows…).',
+        'It is not signed by an Apple or Microsoft publisher: macOS and Windows ask for a confirmation at first launch.',
+      ] },
       { h: 'Outbound calls', list: [
         'The bridge makes only one: a whois of a public IP address, only when you click it in the flows view (RDAP through rdap.org, plus the reverse DNS). Private addresses are never sent.',
         'In the browser, the Content-Security-Policy of /k8s allows connections only to the site itself and the loopback (127.0.0.1, localhost).',
@@ -134,6 +146,12 @@ const C: Record<Props['lang'], { title: string; intro: string; back: string; dem
         'Si no: un DaemonSet k8s-flows-agent en el namespace k8s-flows. El pod es privilegiado y usa la red del host, lo que necesita para leer conntrack (y ejecutar bpftrace en modo ebpf). No monta ningún token de ServiceAccount.',
         'La imagen es alpine:3.21 (se cambia con --flows-image). Al arrancar, el pod instala python3 (y bpftrace) con apk desde los espejos de Alpine. Límite conocido: la imagen no está fijada por huella y los paquetes se descargan al arrancar.',
         'El puente lo quita con Ctrl+C; --flows-remove quita un agente que haya quedado. No use --flows donde un DaemonSet privilegiado no sea aceptable.',
+      ] },
+      { h: 'La app de escritorio', list: [
+        'La app K8s Explorer (repositorio público, pestaña Releases) incluye la página y el puente, construidos por un workflow de GitHub desde el código público, con una atestación de procedencia (gh attestation verify) y los SHA-256. kubectl sigue siendo necesario: en macOS, la app lo busca en el PATH de su shell de inicio de sesión.',
+        'Lanza el puente en un puerto libre de 127.0.0.1 y abre la página ya conectada. El puente solo acepta el origen de la app (no duvoux.net). Cuando la app se cierra, incluso tras un fallo, el puente detiene su kubectl proxy, quita el agente --flows que instaló y se detiene. La página no tiene acceso al lado nativo de la app: habla con el puente por HTTP y WebSocket, como en un navegador.',
+        'Sin opciones, la app ofrece todos los contextos de su kubeconfig, en solo lectura; las opciones pasadas a la app van al puente (--kubeconfig, --context, --write, --exec, --flows…).',
+        'No está firmada por un editor de Apple o Microsoft: macOS y Windows piden una confirmación en el primer arranque.',
       ] },
       { h: 'Llamadas al exterior', list: [
         'El puente solo hace una: el whois de una dirección IP pública, solo cuando hace clic en ella en la vista de flujos (RDAP mediante rdap.org, más el DNS inverso). Las direcciones privadas nunca se envían.',

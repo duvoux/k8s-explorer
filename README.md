@@ -33,6 +33,38 @@ Screenshots of the demo (fictitious data).
 - Several kubeconfigs and contexts, switched from the page without restarting the bridge.
 - Edit (dry run first, then a diff, then a confirmation), scale, restart and delete, with `--write`.
 
+## Desktop app
+
+**K8s Explorer** is the same explorer in its own window, with the bridge inside: no Python, no terminal, no
+link to copy. You still need `kubectl`. Download it from the
+[latest release](https://github.com/duvoux/k8s-explorer/releases/latest):
+
+| System | File |
+|---|---|
+| macOS (Apple Silicon / Intel) | `k8s-explorer-macos-arm64.dmg` / `k8s-explorer-macos-amd64.dmg` |
+| Windows (x64 / ARM) | `k8s-explorer-windows-amd64-setup.exe` / `k8s-explorer-windows-arm64-setup.exe` |
+| Linux (x64) | `k8s-explorer-linux-amd64.deb` or `k8s-explorer-linux-amd64.AppImage` |
+| Linux (ARM) | `k8s-explorer-linux-arm64.deb` |
+
+It starts the bridge on a free port of 127.0.0.1 and opens the explorer already connected. With no options
+it offers every context of your kubeconfig, read-only, and uses none until you pick one (unless there is only
+one). Options on the app's command line go to the bridge:
+
+```bash
+open -a "K8s Explorer" --args --kubeconfig ~/.kube/dev --context dev --write   # macOS
+"K8s Explorer.exe" --context dev --exec                                       # Windows
+k8s-explorer --flows                                                          # Linux
+```
+
+The page gets no access to the app's native side (no Tauri permission): it talks to the bridge over HTTP and
+WebSocket like in a browser, and the bridge accepts only the app's origin. When the app quits, even after a
+crash, the bridge stops its `kubectl proxy`, removes the `--flows` agent it installed, and exits. On macOS
+the app looks for `kubectl` (and your kubeconfig's exec helpers) in your login shell's PATH.
+
+The app is not signed. On macOS, after copying it to Applications: `xattr -cr "/Applications/K8s Explorer.app"`
+(or right click → Open). On Windows, SmartScreen asks once: More info → Run anyway. The code is in
+[src-tauri/](src-tauri/).
+
 ## Run it
 
 You need Python 3.8+ (standard library only) and `kubectl` in your PATH.
