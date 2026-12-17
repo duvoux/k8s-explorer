@@ -11,7 +11,7 @@ import { legendHint, legendItem, LegendFilter } from './legendFilter';
 import { isLite, whenSized, savedQuality } from './render3d';
 import type { Cluster3DScene, Flow3D, FlowVerdict, Node3D, Pick3D, Pod3D, Svc3D } from './k8s3dScene';
 import {
-  aggregate, detectCni, endLabel, fetchFlows, fmtBytes, isPrivate, PolicyEngine, Resolver,
+  aggregate, detectCni, endLabel, fetchFlows, fmtBytes, isPrivate, PolicyEngine, Resolver, selects,
   type Cni, type Endpoint, type Flow, type FlowAgent, type FlowRecord,
 } from './k8sFlowsModel';
 
@@ -24,22 +24,25 @@ const isPublic = (e?: Endpoint | null) => !!e && e.kind === 'ext' && !!e.ip && !
 
 const L = {
   fr: {
-    offTitle: 'Flux réseau : relancez le pont avec --flows',
-    offIntro: 'Cette vue montre les flux entre pods, services, nœuds et l’extérieur (volume, connexions, erreurs, paquets jetés), confrontés aux NetworkPolicy. Le pont doit les collecter :',
+    offTitle: 'Flux réseau : pour le trafic réel, relancez le pont avec --flows',
+    offIntro: 'Sans --flows, cette vue montre ce que les NetworkPolicy autorisent, calculé dans la page à partir des objets, sans rien observer. Pour le trafic réel :',
     cmds: [
-      ['--flows', 'auto : Hubble si Cilium tourne (rien n’est installé), sinon l’agent conntrack'],
+      ['--flows', 'auto, non intrusif : Hubble Relay si Cilium l’a (port-forward et CLI hubble sur votre machine), rien n’est installé ; sinon, vue statique seulement'],
+      ['--flows --hubble-server hôte:4245', 'Hubble Relay déjà joignable : aucun droit Kubernetes en plus'],
+      ['--flows hubble', 'kubectl exec dans les pods cilium-agent : droit pods/exec dans kube-system, autant que root sur les nœuds'],
+      ['--flows conntrack', 'installe l’agent privilégié k8s-flows (conntrack de chaque nœud)'],
       ['--flows ebpf', 'agent conntrack + paquets jetés par le noyau (avec la raison) et retransmissions TCP, via bpftrace'],
       ['--flows --write', 'plus les actions : bloquer un flux, isoler un pod, limiter le débit'],
       ['--flows-remove', 'retire un agent resté en place (pont tué sans Ctrl+C)'],
     ],
-    agentNote: 'L’agent est un DaemonSet privilégié (namespace k8s-flows, hostNetwork, image alpine qui installe python3, et bpftrace en mode ebpf, au démarrage). Il lit /proc/net/nf_conntrack de chaque nœud, active nf_conntrack_acct (compteurs d’octets, remis à 0 à l’arrêt) et écrit un résumé toutes les 5 s dans ses logs, que le pont lit. Il est supprimé au Ctrl+C du pont.',
+    agentNote: 'Seuls --flows conntrack et ebpf installent quelque chose. L’agent est un DaemonSet privilégié (namespace k8s-flows, hostNetwork, image alpine qui installe python3, et bpftrace en mode ebpf, au démarrage). Il lit /proc/net/nf_conntrack de chaque nœud, active nf_conntrack_acct (compteurs d’octets, remis à 0 à l’arrêt) et écrit un résumé toutes les 5 s dans ses logs, que le pont lit. Il est supprimé au Ctrl+C du pont.',
     window: 'Fenêtre', windows: { '1m': '1 min', '5m': '5 min', '15m': '15 min' } as Record<string, string>,
     filterPh: 'texte  ns=x  port=80  proto=udp  verdict=dropped  node=x  policy=deny  !x',
     hideSys: 'masquer nœuds ↔ nœuds et l’API server', home: 'recentrer', full: 'plein écran',
     verdicts: { ok: 'ok', retrans: 'retransmissions', unreplied: 'sans réponse', dropped: 'paquets jetés', denied: 'refusé par une politique' } as Record<FlowVerdict, string>,
     cols: { client: 'client', svc: 'service', server: 'destination', port: 'port', conns: 'conn.', newc: 'nouv.', out: '↑ envoyé', in: '↓ reçu', rate: 'débit', errors: 'erreurs', policy: 'NetworkPolicy', verdict: 'état', last: 'vu' },
     colTips: { conns: 'connexions établies / suivies par conntrack', newc: 'nouvelles connexions dans la fenêtre', errors: 'sans réponse · paquets jetés · retransmissions', policy: 'ce que disent les NetworkPolicy (évaluées dans la page)' },
-    mode: { conntrack: 'conntrack', ebpf: 'conntrack + eBPF', hubble: 'Hubble' } as Record<string, string>,
+    mode: { conntrack: 'conntrack', ebpf: 'conntrack + eBPF', hubble: 'Hubble', relay: 'Hubble Relay', none: 'aucune capture' } as Record<string, string>,
     agents: (ok: number, n: number) => `${ok}/${n} agent(s)`, starting: 'démarrage de l’agent… (téléchargement de l’image et des paquets)',
     noAcct: 'compteurs d’octets indisponibles sur ce nœud (nf_conntrack_acct non modifiable)',
     count: (n: number, shown: number) => `${n} flux${shown < n ? ` (${shown} affichés en 3D)` : ''}`,
@@ -54,6 +57,8 @@ const L = {
       conntrack: 'conntrack ne voit pas les connexions refusées par une NetworkPolicy (le noyau ne les enregistre jamais) : relancez avec --flows ebpf pour voir les paquets jetés.',
       ebpf: 'Paquets jetés et retransmissions : bpftrace sur chaque nœud.',
       hubble: 'Hubble compte des événements (paquets), pas des octets.',
+      relay: 'Hubble Relay compte des événements (paquets), pas des octets. Lu par un port-forward : rien n’est installé, aucun exec.',
+      static: 'Vue statique : pour chaque charge de travail (un pod représentatif) et chaque port de service, ce que disent les NetworkPolicy. Rien n’est observé ; le CNI doit appliquer les politiques.',
     } as Record<string, string>,
     kindKernel: 'kind : tous les nœuds partagent le noyau de Docker, des paquets jetés d’autres conteneurs peuvent apparaître.',
     det: {
@@ -84,25 +89,30 @@ const L = {
       bwEgress: '⚠ Cilium ne limite que la sortie (egress-bandwidth), et seulement si son bandwidth manager est actif (cilium status) ; ingress-bandwidth est ignorée.',
       delTitle: (o: string) => `Retirer ${o} ?`, done: (o: string) => `fait : ${o}`,
     },
+    srcObs: 'trafic observé', srcAllowed: 'ce que les politiques autorisent', staticOpen: 'aussi les accès sans politique',
+    noPolicy: 'Aucune NetworkPolicy ne concerne ces accès : tout est autorisé. Cochez « aussi les accès sans politique » pour les lister.', noSource: 'Pas de trafic observable sans rien installer : {why}.', staticCount: 'accès',
     loading: 'chargement…', denied: 'non lisible avec vos droits :', down: 'pont injoignable : est-il toujours lancé ?',
   },
   en: {
-    offTitle: 'Network flows: restart the bridge with --flows',
-    offIntro: 'This view shows the flows between pods, services, nodes and the outside (volume, connections, errors, dropped packets), checked against the NetworkPolicies. The bridge must collect them:',
+    offTitle: 'Network flows: for real traffic, restart the bridge with --flows',
+    offIntro: 'Without --flows, this view shows what the NetworkPolicies allow, computed in the page from the objects, without observing anything. For real traffic:',
     cmds: [
-      ['--flows', 'auto: Hubble if Cilium runs (nothing installed), else the conntrack agent'],
+      ['--flows', 'auto, non-intrusive: Hubble Relay when Cilium has it (port-forward and the hubble CLI on your machine), nothing installed; otherwise the static view only'],
+      ['--flows --hubble-server host:4245', 'Hubble Relay already reachable: no extra Kubernetes right'],
+      ['--flows hubble', 'kubectl exec in the cilium-agent pods: pods/exec in kube-system, as much as root on the nodes'],
+      ['--flows conntrack', 'installs the privileged k8s-flows agent (each node\'s conntrack)'],
       ['--flows ebpf', 'conntrack agent + packets dropped by the kernel (with the reason) and TCP retransmits, through bpftrace'],
       ['--flows --write', 'plus the actions: block a flow, isolate a pod, limit bandwidth'],
       ['--flows-remove', 'removes a leftover agent (bridge killed without Ctrl+C)'],
     ],
-    agentNote: 'The agent is a privileged DaemonSet (namespace k8s-flows, hostNetwork, alpine image that installs python3, and bpftrace in ebpf mode, at start). It reads /proc/net/nf_conntrack on each node, turns on nf_conntrack_acct (byte counters, set back to 0 when it stops) and writes a summary to its logs every 5 s, which the bridge reads. It is deleted at the bridge’s Ctrl+C.',
+    agentNote: 'Only --flows conntrack and ebpf install anything. The agent is a privileged DaemonSet (namespace k8s-flows, hostNetwork, alpine image that installs python3, and bpftrace in ebpf mode, at start). It reads /proc/net/nf_conntrack on each node, turns on nf_conntrack_acct (byte counters, set back to 0 when it stops) and writes a summary to its logs every 5 s, which the bridge reads. It is deleted at the bridge’s Ctrl+C.',
     window: 'Window', windows: { '1m': '1 min', '5m': '5 min', '15m': '15 min' } as Record<string, string>,
     filterPh: 'text  ns=x  port=80  proto=udp  verdict=dropped  node=x  policy=deny  !x',
     hideSys: 'hide node ↔ node and API server traffic', home: 'recenter', full: 'full screen',
     verdicts: { ok: 'ok', retrans: 'retransmits', unreplied: 'no answer', dropped: 'dropped packets', denied: 'refused by a policy' } as Record<FlowVerdict, string>,
     cols: { client: 'client', svc: 'service', server: 'destination', port: 'port', conns: 'conn.', newc: 'new', out: '↑ sent', in: '↓ received', rate: 'rate', errors: 'errors', policy: 'NetworkPolicy', verdict: 'state', last: 'seen' },
     colTips: { conns: 'established / tracked connections (conntrack)', newc: 'new connections in the window', errors: 'no answer · dropped packets · retransmits', policy: 'what the NetworkPolicies say (evaluated in the page)' },
-    mode: { conntrack: 'conntrack', ebpf: 'conntrack + eBPF', hubble: 'Hubble' } as Record<string, string>,
+    mode: { conntrack: 'conntrack', ebpf: 'conntrack + eBPF', hubble: 'Hubble', relay: 'Hubble Relay', none: 'no capture' } as Record<string, string>,
     agents: (ok: number, n: number) => `${ok}/${n} agent(s)`, starting: 'agent starting… (pulling the image and packages)',
     noAcct: 'byte counters unavailable on this node (nf_conntrack_acct cannot be changed)',
     count: (n: number, shown: number) => `${n} flow(s)${shown < n ? ` (${shown} drawn in 3D)` : ''}`,
@@ -117,6 +127,8 @@ const L = {
       conntrack: 'conntrack does not see connections refused by a NetworkPolicy (the kernel never records them): restart with --flows ebpf to see dropped packets.',
       ebpf: 'Dropped packets and retransmits: bpftrace on each node.',
       hubble: 'Hubble counts events (packets), not bytes.',
+      relay: 'Hubble Relay counts events (packets), not bytes. Read through a port-forward: nothing installed, no exec.',
+      static: 'Static view: for each workload (one representative pod) and each service port, what the NetworkPolicies say. Nothing is observed; the CNI must enforce the policies.',
     } as Record<string, string>,
     kindKernel: 'kind: every node shares Docker’s kernel, packets dropped by other containers may show up.',
     det: {
@@ -147,25 +159,30 @@ const L = {
       bwEgress: '⚠ Cilium only limits egress (egress-bandwidth), and only when its bandwidth manager is on (cilium status); ingress-bandwidth is ignored.',
       delTitle: (o: string) => `Remove ${o}?`, done: (o: string) => `done: ${o}`,
     },
+    srcObs: 'observed traffic', srcAllowed: 'what policies allow', staticOpen: 'also access with no policy',
+    noPolicy: 'No NetworkPolicy applies to this access: everything is allowed. Tick “also access with no policy” to list it.', noSource: 'No traffic to observe without installing something: {why}.', staticCount: 'access',
     loading: 'loading…', denied: 'not readable with your rights:', down: 'bridge unreachable: is it still running?',
   },
   es: {
-    offTitle: 'Flujos de red: reinicie el puente con --flows',
-    offIntro: 'Esta vista muestra los flujos entre pods, servicios, nodos y el exterior (volumen, conexiones, errores, paquetes descartados), contrastados con las NetworkPolicy. El puente debe recogerlos:',
+    offTitle: 'Flujos de red: para el tráfico real, reinicie el puente con --flows',
+    offIntro: 'Sin --flows, esta vista muestra lo que permiten las NetworkPolicy, calculado en la página a partir de los objetos, sin observar nada. Para el tráfico real:',
     cmds: [
-      ['--flows', 'auto: Hubble si Cilium está en marcha (no se instala nada), si no el agente conntrack'],
+      ['--flows', 'auto, no intrusivo: Hubble Relay si Cilium lo tiene (port-forward y CLI hubble en su máquina), no se instala nada; si no, solo la vista estática'],
+      ['--flows --hubble-server host:4245', 'Hubble Relay ya accesible: ningún permiso de Kubernetes adicional'],
+      ['--flows hubble', 'kubectl exec en los pods cilium-agent: pods/exec en kube-system, tanto como root en los nodos'],
+      ['--flows conntrack', 'instala el agente privilegiado k8s-flows (conntrack de cada nodo)'],
       ['--flows ebpf', 'agente conntrack + paquetes descartados por el kernel (con el motivo) y retransmisiones TCP, con bpftrace'],
       ['--flows --write', 'más las acciones: bloquear un flujo, aislar un pod, limitar el caudal'],
-      ['--flows-remove', 'elimina un agente que quedó instalado (puente cerrado sin Ctrl+C)'],
+      ['--flows-remove', 'quita un agente que haya quedado (puente detenido sin Ctrl+C)'],
     ],
-    agentNote: 'El agente es un DaemonSet privilegiado (namespace k8s-flows, hostNetwork, imagen alpine que instala python3, y bpftrace en modo ebpf, al arrancar). Lee /proc/net/nf_conntrack de cada nodo, activa nf_conntrack_acct (contadores de bytes, vuelve a 0 al parar) y escribe un resumen cada 5 s en sus logs, que el puente lee. Se elimina con el Ctrl+C del puente.',
+    agentNote: 'Solo --flows conntrack y ebpf instalan algo. El agente es un DaemonSet privilegiado (namespace k8s-flows, hostNetwork, imagen alpine que instala python3, y bpftrace en modo ebpf, al arrancar). Lee /proc/net/nf_conntrack de cada nodo, activa nf_conntrack_acct (contadores de bytes, vuelve a 0 al parar) y escribe un resumen cada 5 s en sus logs, que el puente lee. Se elimina con el Ctrl+C del puente.',
     window: 'Ventana', windows: { '1m': '1 min', '5m': '5 min', '15m': '15 min' } as Record<string, string>,
     filterPh: 'texto  ns=x  port=80  proto=udp  verdict=dropped  node=x  policy=deny  !x',
     hideSys: 'ocultar nodo ↔ nodo y el API server', home: 'recentrar', full: 'pantalla completa',
     verdicts: { ok: 'ok', retrans: 'retransmisiones', unreplied: 'sin respuesta', dropped: 'paquetes descartados', denied: 'rechazado por una política' } as Record<FlowVerdict, string>,
     cols: { client: 'cliente', svc: 'servicio', server: 'destino', port: 'puerto', conns: 'conex.', newc: 'nuevas', out: '↑ enviado', in: '↓ recibido', rate: 'caudal', errors: 'errores', policy: 'NetworkPolicy', verdict: 'estado', last: 'visto' },
     colTips: { conns: 'conexiones establecidas / seguidas por conntrack', newc: 'conexiones nuevas en la ventana', errors: 'sin respuesta · paquetes descartados · retransmisiones', policy: 'lo que dicen las NetworkPolicy (evaluadas en la página)' },
-    mode: { conntrack: 'conntrack', ebpf: 'conntrack + eBPF', hubble: 'Hubble' } as Record<string, string>,
+    mode: { conntrack: 'conntrack', ebpf: 'conntrack + eBPF', hubble: 'Hubble', relay: 'Hubble Relay', none: 'sin captura' } as Record<string, string>,
     agents: (ok: number, n: number) => `${ok}/${n} agente(s)`, starting: 'arrancando el agente… (descarga de la imagen y los paquetes)',
     noAcct: 'contadores de bytes no disponibles en este nodo (nf_conntrack_acct no modificable)',
     count: (n: number, shown: number) => `${n} flujo(s)${shown < n ? ` (${shown} en 3D)` : ''}`,
@@ -180,6 +197,8 @@ const L = {
       conntrack: 'conntrack no ve las conexiones rechazadas por una NetworkPolicy (el kernel nunca las registra): reinicie con --flows ebpf para ver los paquetes descartados.',
       ebpf: 'Paquetes descartados y retransmisiones: bpftrace en cada nodo.',
       hubble: 'Hubble cuenta eventos (paquetes), no bytes.',
+      relay: 'Hubble Relay cuenta eventos (paquetes), no bytes. Leído por un port-forward: no se instala nada, sin exec.',
+      static: 'Vista estática: para cada carga de trabajo (un pod representativo) y cada puerto de servicio, lo que dicen las NetworkPolicy. No se observa nada; el CNI debe aplicar las políticas.',
     } as Record<string, string>,
     kindKernel: 'kind: todos los nodos comparten el kernel de Docker, pueden aparecer paquetes descartados de otros contenedores.',
     det: {
@@ -210,6 +229,8 @@ const L = {
       bwEgress: '⚠ Cilium solo limita la salida (egress-bandwidth), y solo si su bandwidth manager está activo (cilium status); ingress-bandwidth se ignora.',
       delTitle: (o: string) => `¿Quitar ${o}?`, done: (o: string) => `hecho: ${o}`,
     },
+    srcObs: 'tráfico observado', srcAllowed: 'lo que permiten las políticas', staticOpen: 'también los accesos sin política',
+    noPolicy: 'Ninguna NetworkPolicy afecta a estos accesos: todo está permitido. Marque «también los accesos sin política» para listarlos.', noSource: 'No hay tráfico observable sin instalar algo: {why}.', staticCount: 'accesos',
     loading: 'cargando…', denied: 'no legible con sus permisos:', down: 'puente inaccesible: ¿sigue en marcha?',
   },
 };
@@ -296,6 +317,9 @@ export class FlowsView {
   private sort: { col: ColKey; dir: number } = { col: 'rate', dir: -1 };
   private win = '5m';
   private hideSys = true;
+  /** observed traffic, or what the policies allow (static, nothing observed) */
+  private source: 'observed' | 'allowed' = 'observed';
+  private showOpen = false;
   private scene: Cluster3DScene | null = null;
   private loading: Promise<void> | null = null;
   private lite = isLite(savedQuality());
@@ -314,9 +338,11 @@ export class FlowsView {
       <section data-on hidden>
         <div class="flex flex-wrap items-center gap-2 mb-2 text-xs">
           <span data-src class="text-terminal-cyan"></span>
-          <label class="flex items-center gap-1 text-terminal-dim">${T.window}<select data-win class="${field}">${Object.keys(WINDOWS).map((w) => `<option value="${w}">${T.windows[w]}</option>`).join('')}</select></label>
+          <select data-source class="${field}" hidden><option value="observed">${T.srcObs}</option><option value="allowed">${T.srcAllowed}</option></select>
+          <label data-winl class="flex items-center gap-1 text-terminal-dim">${T.window}<select data-win class="${field}">${Object.keys(WINDOWS).map((w) => `<option value="${w}">${T.windows[w]}</option>`).join('')}</select></label>
           <input data-filter class="${field} w-96 max-w-full" placeholder="${escapeHtml(T.filterPh)}" autocomplete="off" spellcheck="false" />
           <label class="flex items-center gap-1 text-terminal-dim"><input data-sys type="checkbox" checked /> ${T.hideSys}</label>
+          <label data-openl class="flex items-center gap-1 text-terminal-dim" hidden><input data-open type="checkbox" /> ${T.staticOpen}</label>
           <span data-focus class="text-terminal-yellow" hidden></span>
           <span data-count class="text-terminal-dim ml-auto"></span>
         </div>
@@ -365,6 +391,12 @@ export class FlowsView {
     winSel.value = this.win;
     winSel.addEventListener('change', () => { this.win = winSel.value; this.recompute(); });
     this.q<HTMLInputElement>('[data-filter]').addEventListener('input', () => this.recompute());
+    this.q<HTMLSelectElement>('[data-source]').addEventListener('change', (e) => {
+      this.source = (e.target as HTMLSelectElement).value as 'observed' | 'allowed';
+      this.selKey = '';
+      this.recompute();
+    });
+    this.q<HTMLInputElement>('[data-open]').addEventListener('change', (e) => { this.showOpen = (e.target as HTMLInputElement).checked; this.recompute(); });
     this.q<HTMLInputElement>('[data-sys]').addEventListener('change', (e) => { this.hideSys = (e.target as HTMLInputElement).checked; this.recompute(); });
     this.q('[data-thead]').addEventListener('click', (e) => {
       const th = (e.target as HTMLElement).closest('th[data-col]') as HTMLElement | null;
@@ -391,11 +423,11 @@ export class FlowsView {
   show(ns: string) {
     if (ns !== this.ns) { this.ns = ns; this.focus = null; }
     this.visible = true;
+    // Without --flows the view still works: what the NetworkPolicies allow, from the objects alone
     const on = !!this.o.info()?.flows;
     this.q('[data-off]').hidden = on;
-    this.q('[data-on]').hidden = !on;
+    this.q('[data-on]').hidden = false;
     clearInterval(this.timer);
-    if (!on) return;
     this.ensureScene().then(() => { if (this.visible) this.scene?.start(); this.recompute(); });
     void this.poll();
     this.timer = window.setInterval(() => { if (this.visible && !document.hidden) void this.poll(); }, 5000);
@@ -449,12 +481,16 @@ export class FlowsView {
     this.ctl?.abort();
     const ctl = (this.ctl = new AbortController());
     try {
-      const snap = await fetchFlows(b, this.lastNow, ctl.signal);
-      this.mode = snap.mode; this.status = snap.status; this.message = snap.message; this.agents = snap.agents;
-      this.records.push(...snap.records);
-      this.lastNow = Math.max(this.lastNow, ...snap.records.map((r) => r.t * 1000));
-      const cut = snap.now - snap.keep * 1000;
-      this.records = this.records.filter((r) => r.t * 1000 >= cut);
+      if (this.o.info()?.flows) {
+        const snap = await fetchFlows(b, this.lastNow, ctl.signal);
+        this.mode = snap.mode; this.status = snap.status; this.message = snap.message; this.agents = snap.agents;
+        this.records.push(...snap.records);
+        this.lastNow = Math.max(this.lastNow, ...snap.records.map((r) => r.t * 1000));
+        const cut = snap.now - snap.keep * 1000;
+        this.records = this.records.filter((r) => r.t * 1000 >= cut);
+      } else {
+        this.mode = 'none'; this.status = 'off'; this.message = ''; this.agents = [];
+      }
       if (!this.objs || Date.now() - this.objsAt > 15000) await this.loadObjects(b, ctl.signal);
       if (!ctl.signal.aborted) this.recompute();
     } catch (e) {
@@ -507,10 +543,16 @@ export class FlowsView {
   // ── Flows: aggregate, evaluate, filter ──
   private recompute() {
     if (!this.resolver || !this.engine) { this.renderSource(); return; }
+    const stat = this.isStatic();
+    this.q('[data-source]').hidden = this.mode === 'none' || !this.o.info()?.flows;
+    this.q('[data-off]').hidden = !!this.o.info()?.flows && this.mode !== 'none';
+    this.q('[data-winl]').hidden = stat;
+    this.q('[data-openl]').hidden = !stat;
+    this.renderCni();
     const now = this.records.length ? Math.max(...this.records.map((r) => r.t * 1000)) : Date.now();
-    const flows = aggregate(this.records, now - WINDOWS[this.win], now + 1, this.resolver);
+    const flows = stat ? this.staticFlows() : aggregate(this.records, now - WINDOWS[this.win], now + 1, this.resolver);
     const enforced = this.cni?.netpol !== 'no';
-    for (const f of flows) {
+    for (const f of stat ? [] : flows) {
       f.policy = this.engine.evaluate(f);
       const refused = f.policy.ingress === 'deny' || f.policy.egress === 'deny';
       if (refused && enforced && (f.verdict === 'dropped' || f.verdict === 'unreplied' || f.verdict === 'retrans')) f.verdict = 'denied';
@@ -526,6 +568,68 @@ export class FlowsView {
     this.renderTable();
     this.renderWorld();
     if (this.selKey) this.renderDetail();
+  }
+
+  /** No traffic source (or the user asked): show what the policies allow instead of what was observed */
+  private isStatic(): boolean {
+    return !this.o.info()?.flows || this.mode === 'none' || this.source === 'allowed';
+  }
+
+  /** Hubble counts packet events, not bytes */
+  private events(): boolean {
+    return this.mode === 'hubble' || this.mode === 'relay';
+  }
+
+  /**
+   * Static flows: every client workload (one representative pod each) → every service port → each backend workload,
+   * with the NetworkPolicy verdict. By default only the access some policy is about (isolated client or backend).
+   */
+  private staticFlows(): Flow[] {
+    const r = this.resolver!, objs = this.objs!, eng = this.engine!;
+    const reps = new Map<string, Endpoint>();
+    for (const p of objs.pods) {
+      if (p.status?.phase !== 'Running' || !p.status?.podIP || p.spec?.hostNetwork) continue;
+      const o = ownerOf(p);
+      const k = `${p.metadata.namespace}/${o ? o.join('/') : p.metadata.name}`;
+      if (reps.has(k)) continue;
+      const e = r.get(p.status.podIP);
+      if (e.kind === 'pod') reps.set(k, e);
+    }
+    const sys = (ns?: string) => /^kube-|^k8s-flows$|^local-path-storage$/.test(ns ?? '');
+    const clients = [...reps.values()].filter((e) => !this.hideSys || !sys(e.ns));
+    const out: Flow[] = [];
+    const now = Date.now();
+    for (const s of objs.svcs) {
+      const sel = s.spec?.selector;
+      if (!sel || !Object.keys(sel).length || !s.spec.clusterIP || s.spec.clusterIP === 'None') continue;
+      if (this.hideSys && sys(s.metadata.namespace)) continue;
+      const svc = r.get(s.spec.clusterIP);
+      if (svc.kind !== 'svc') continue;
+      const backs = clients.filter((e) => e.ns === s.metadata.namespace && selects({ matchLabels: sel }, e.labels));
+      for (const sp of s.spec.ports ?? []) {
+        const proto = String(sp.protocol ?? 'TCP').toLowerCase();
+        for (const b of backs) {
+          const named = typeof sp.targetPort === 'string'
+            ? (b.obj?.spec?.containers ?? []).flatMap((c: Obj) => c.ports ?? []).find((cp: Obj) => cp.name === sp.targetPort)?.containerPort
+            : null;
+          const tp: number = typeof sp.targetPort === 'number' ? sp.targetPort : named ?? sp.port;
+          for (const c of clients) {
+            if (c.key === b.key) continue;
+            const f: Flow = {
+              key: `static|${c.key}|${svc.key}|${b.key}|${tp}`, proto, client: c, svc, server: b, port: sp.port, serverPort: tp,
+              tracked: 0, established: 0, newConns: 0, pktsOut: 0, bytesOut: 0, pktsIn: 0, bytesIn: 0, unreplied: 0, drops: 0, retrans: 0,
+              reasons: new Map(), first: now, last: now, nodes: new Set(b.node ? [b.node] : []), rate: 0, policy: null, verdict: 'ok',
+            };
+            f.policy = eng.evaluate(f);
+            if (!this.showOpen && !f.policy.isolating.length) continue;
+            if (f.policy.ingress === 'deny' || f.policy.egress === 'deny') f.verdict = 'denied';
+            out.push(f);
+            if (out.length >= 20000) return out;
+          }
+        }
+      }
+    }
+    return out;
   }
 
   private keep(f: Flow): boolean {
@@ -561,11 +665,16 @@ export class FlowsView {
   private renderSource() {
     const T = this.T;
     const ok = this.agents.filter((a) => a.ready && a.last > Date.now() - 30000).length;
-    this.q('[data-src]').textContent = `⇄ ${T.mode[this.mode] ?? this.mode} · ${T.agents(ok, this.agents.length)}${this.cni ? ` · ${T.cni} ${this.cni.name}` : ''}`;
+    const stat = this.isStatic();
+    const cniTxt = this.cni ? ` · ${T.cni} ${this.cni.name}` : '';
+    this.q('[data-src]').textContent = stat ? `⇄ ${T.srcAllowed}${cniTxt}`
+      : `⇄ ${T.mode[this.mode] ?? this.mode} · ${T.agents(ok, this.agents.length)}${cniTxt}`;
     const msgs: string[] = [];
-    if (this.status !== 'running') msgs.push(this.message || T.starting);
+    if (this.mode === 'none' && this.message) msgs.push(T.noSource.replace('{why}', this.message));
+    else if (this.o.info()?.flows && this.status !== 'running' && this.mode !== 'none') msgs.push(this.message || T.starting);
+    if (stat && this.resolver && !this.all.length && !this.showOpen) msgs.push(T.noPolicy);
     for (const a of this.agents) if (a.error && a.ready) msgs.push(`${a.node}: ${a.error}`);
-    if (this.mode !== 'hubble' && this.agents.some((a) => a.acct === false)) msgs.push(T.noAcct);
+    if (!this.events() && this.agents.some((a) => a.acct === false)) msgs.push(T.noAcct);
     if (this.objs?.denied.length) msgs.push(`${T.denied} ${this.objs.denied.join(', ')}`);
     this.setMsg(msgs.join(' · '));
     const f = this.q('[data-focus]');
@@ -581,20 +690,20 @@ export class FlowsView {
       `<b class="text-terminal-yellow">${T.cni}</b> ${escapeHtml(c.name)}`,
       `${T.netpol} : <span class="${c.netpol === 'yes' ? 'text-terminal-green' : c.netpol === 'no' ? 'text-terminal-red' : 'text-terminal-yellow'}">${T.np[c.netpol]}</span>`,
       `${T.bandwidth} : <span class="${c.bandwidth === 'yes' ? 'text-terminal-green' : c.bandwidth === 'no' ? 'text-terminal-red' : 'text-terminal-yellow'}">${T.bw[c.bandwidth]}</span>`,
-      `<span class="text-terminal-dim">${escapeHtml(T.modeNote[this.mode] ?? '')}${this.mode === 'ebpf' && isKind ? ` ${escapeHtml(T.kindKernel)}` : ''}</span>`,
+      `<span class="text-terminal-dim">${escapeHtml(T.modeNote[this.isStatic() ? 'static' : this.mode] ?? '')}${this.mode === 'ebpf' && isKind ? ` ${escapeHtml(T.kindKernel)}` : ''}</span>`,
       `<span class="text-terminal-dim">${escapeHtml(T.cniNote)}</span>`,
     ].join('\n');
   }
 
   private cell(f: Flow, c: ColKey): { text: string; sort: number | string; cls?: string; title?: string } {
     const T = this.T;
-    const bytes = f.bytesOut + f.bytesIn > 0 || this.mode !== 'hubble';
+    const bytes = f.bytesOut + f.bytesIn > 0 || !this.events();
     switch (c) {
       case 'client': return { text: endLabel(f.client), sort: endLabel(f.client), title: f.client.ip };
       case 'svc': return { text: f.svc ? endLabel(f.svc) : '', sort: f.svc ? endLabel(f.svc) : '~', title: f.svc?.ip };
       case 'server': return { text: endLabel(f.server), sort: endLabel(f.server), title: f.server.ip };
       case 'port': return { text: `${f.port}${f.serverPort !== f.port ? `→${f.serverPort}` : ''}/${f.proto}`, sort: f.port };
-      case 'conns': return { text: this.mode === 'hubble' ? '' : `${f.established}/${f.tracked}`, sort: f.tracked };
+      case 'conns': return { text: this.events() ? '' : `${f.established}/${f.tracked}`, sort: f.tracked };
       case 'newc': return { text: f.newConns ? String(f.newConns) : '', sort: f.newConns };
       case 'out': return { text: bytes ? (f.bytesOut ? fmtBytes(f.bytesOut) : '') : f.pktsOut ? `${f.pktsOut} ${T.det.evts}` : '', sort: f.bytesOut || f.pktsOut };
       case 'in': return { text: bytes ? (f.bytesIn ? fmtBytes(f.bytesIn) : '') : f.pktsIn ? `${f.pktsIn} ${T.det.evts}` : '', sort: f.bytesIn || f.pktsIn };
@@ -620,7 +729,8 @@ export class FlowsView {
 
   private renderTable() {
     const T = this.T;
-    const cols = Object.keys(T.cols) as ColKey[];
+    const STATIC_COLS: ColKey[] = ['client', 'svc', 'server', 'port', 'policy', 'verdict'];
+    const cols = this.isStatic() ? STATIC_COLS : Object.keys(T.cols) as ColKey[];
     const tips = T.colTips as Record<string, string>;
     this.q('[data-thead]').innerHTML = `<tr>${cols.map((c) =>
       `<th data-col="${c}" class="cursor-pointer select-none" title="${escapeHtml(tips[c] ?? '')}">${escapeHtml(T.cols[c])}${this.sort.col === c ? (this.sort.dir > 0 ? ' ↑' : ' ↓') : ''}</th>`).join('')}</tr>`;
@@ -633,7 +743,8 @@ export class FlowsView {
       const style = c === 'verdict' ? ` style="color:${COLORS[f.verdict]}"` : '';
       return `<td class="${x.cls ?? ''}"${style}${x.title ? ` title="${escapeHtml(x.title)}"` : ''}>${escapeHtml(x.text)}</td>`;
     }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="text-terminal-dim">${T.noFlow}</td></tr>`;
-    this.q('[data-count]').textContent = T.count(this.shown.length, Math.min(this.shown.length, MAX_3D));
+    this.q('[data-count]').textContent = this.isStatic() ? `${this.shown.length} ${T.staticCount}${this.shown.length > MAX_3D ? ` (${MAX_3D} 3D)` : ''}`
+      : T.count(this.shown.length, Math.min(this.shown.length, MAX_3D));
   }
 
   /** The 3D world: node platforms, the pods taking part in the shown flows, their services, outside addresses */
@@ -717,7 +828,7 @@ export class FlowsView {
     const f = this.all.find((x) => x.key === this.selKey);
     const info = this.q('[data-info]');
     if (!f) { info.textContent = T.pick; return; }
-    const bytes = f.bytesOut + f.bytesIn > 0 || this.mode !== 'hubble';
+    const bytes = f.bytesOut + f.bytesIn > 0 || !this.events();
     const vol = (b: number, p: number) => (bytes ? `${fmtBytes(b)} (${p} ${D.pkts})` : `${p} ${D.evts}`);
     const pol = (dir: 'ingress' | 'egress') => {
       const v = f.policy?.[dir] ?? 'n/a';
@@ -730,7 +841,7 @@ export class FlowsView {
       escapeHtml(`${endLabel(f.client)} → ${f.svc ? `${endLabel(f.svc)} → ` : ''}${endLabel(f.server)}`),
       [f.client, f.server].some(isPublic) ? `<span class="flex flex-wrap gap-1">${[f.client, f.server].filter(isPublic).map((x) => this.whoisBtn(x.ip)).join('')}</span><div data-whois></div>` : '',
       escapeHtml(`${f.port}${f.serverPort !== f.port ? `→${f.serverPort}` : ''}/${f.proto} · ${D.nodes} ${[...f.nodes].join(', ')}`),
-      this.mode === 'hubble' ? '' : escapeHtml(`${D.conns} : ${f.established} ${D.est} / ${f.tracked} ${D.tracked} · ${f.newConns} ${D.newc}`),
+      this.events() ? '' : escapeHtml(`${D.conns} : ${f.established} ${D.est} / ${f.tracked} ${D.tracked} · ${f.newConns} ${D.newc}`),
       escapeHtml(`↑ ${D.out} ${vol(f.bytesOut, f.pktsOut)} · ↓ ${D.in} ${vol(f.bytesIn, f.pktsIn)}`),
       f.rate ? escapeHtml(`${D.rate} : ${bytes ? `${fmtBytes(f.rate)}/s` : `${f.rate.toFixed(1)}/s`}`) : '',
       f.unreplied ? escapeHtml(`∅ ${D.unrep} : ${f.unreplied}`) : '',

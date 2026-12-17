@@ -3,7 +3,7 @@
 
     python3 k8s-bridge.py [--port 8790] [--kubeconfig FILE|DIR ...] [--context NAME ...]
                           [--exec] [--write] [--secrets] [--origin URL] [--no-default-origin]
-                          [--flows [auto|conntrack|ebpf|hubble]] [--flows-remove]
+                          [--flows [auto|relay|hubble|conntrack|ebpf]] [--hubble-server ADDR] [--flows-remove]
 
 It starts `kubectl proxy` (your kubeconfig, your rights) on a random local port and exposes
 it on http://127.0.0.1:<port> to the /k8s page only:
@@ -18,11 +18,15 @@ it on http://127.0.0.1:<port> to the /k8s page only:
     change is printed here; secrets stay read-only unless --secrets is also given;
   - secret values stay hidden: secrets can only be listed as a table (name, type, keys
     count) unless you pass --secrets;
-  - --flows shows the network flows between pods, services and the outside. With Cilium it
-    reads Hubble (nothing installed). Otherwise it installs a small agent, a privileged
-    DaemonSet in the namespace k8s-flows that reads conntrack on each node (ebpf: plus
-    dropped packets and TCP retransmits through bpftrace), and removes it at Ctrl+C
-    (--flows-remove removes a leftover one). --write also lets the page create
+  - --flows shows the network flows between pods, services and the outside, without being
+    intrusive by default: it reads Hubble Relay when Cilium has it (a port-forward to the
+    hubble-relay service, or --hubble-server, plus the hubble CLI on this machine), nothing
+    installed and no exec. With no such source, the page shows what the NetworkPolicies
+    allow, from the objects alone. Observing traffic anywhere else needs an explicit choice:
+    --flows hubble runs `hubble observe` in the cilium-agent pods (kubectl exec in
+    kube-system), --flows conntrack|ebpf installs a small agent, a privileged DaemonSet in the
+    namespace k8s-flows that reads conntrack on each node (ebpf: plus dropped packets and TCP
+    retransmits through bpftrace), removed at Ctrl+C (--flows-remove removes a leftover one). --write also lets the page create
     NetworkPolicies (block a flow, isolate a pod).
 Several clusters: --kubeconfig can be repeated (a file, a folder of kubeconfig files, or a
 list like KUBECONFIG); the page lists every context found and switches between them without
@@ -90,8 +94,13 @@ def parse_args():
                    help="do not allow https://duvoux.net: only the --origin pages (your own build of the page)")
     p.add_argument("--exit-on-stdin-eof", action="store_true",
                    help="stop when standard input closes (used by the desktop app, so the bridge never outlives it)")
-    p.add_argument("--flows", nargs="?", const="auto", choices=["auto", "conntrack", "ebpf", "hubble"],
-                   help="network flows: Hubble if Cilium runs, else install the k8s-flows agent (removed at exit)")
+    p.add_argument("--flows", nargs="?", const="auto", choices=["auto", "relay", "hubble", "conntrack", "ebpf"],
+                   help="network flows. auto (default): Hubble Relay if available, else none (the page shows what "
+                        "policies allow); relay: Hubble Relay; hubble: exec in cilium-agent; conntrack, ebpf: install "
+                        "the privileged k8s-flows agent (removed at exit)")
+    p.add_argument("--hubble-server", help="Hubble Relay address (host:port) instead of a port-forward to kube-system/hubble-relay")
+    p.add_argument("--hubble-arg", action="append", default=[],
+                   help="extra argument for `hubble observe` (TLS, filters…), e.g. --hubble-arg=--tls; repeatable")
     p.add_argument("--flows-image", default="alpine:3.21",
                    help="agent image (python3 and, for ebpf, bpftrace are added with apk when missing)")
     p.add_argument("--flows-remove", action="store_true", help="remove the k8s-flows agent and exit")
@@ -534,6 +543,8 @@ class Flows:
         self.status, self.message = "starting", ""
         self.hubble_since = {}
         self.alive = True
+        self.pending = {}  # relay: node → JSON lines not collected yet
+        self.relay_procs = []
 
     # ── setup ──
     def start_safe(self):
@@ -544,9 +555,23 @@ class Flows:
             print(f"flows: {e}")
 
     def start(self):
+        if self.mode in ("auto", "relay"):
+            why = self.relay_missing()
+            if not why:
+                self.mode = "relay"
+                print("flows: Hubble Relay" + (f" at {self.args.hubble_server}" if self.args.hubble_server else
+                                               " through a port-forward") + ", nothing installed")
+                threading.Thread(target=self.relay_reader, daemon=True).start()
+                threading.Thread(target=self.loop, daemon=True).start()
+                return
+            if self.mode == "relay":
+                raise RuntimeError(f"--flows relay: {why}")
+            self.mode, self.status = "none", "off"
+            self.message = why
+            print(f"flows: no traffic source without installing anything ({why}); the page shows what the "
+                  "NetworkPolicies allow. --flows conntrack|ebpf installs an agent, --flows hubble uses exec.")
+            return
         cilium = self.cilium_pods()
-        if self.mode == "auto":
-            self.mode = "hubble" if cilium and self.hubble_works(cilium[0]) else "conntrack"
         if self.mode == "hubble":
             if not cilium:
                 raise RuntimeError("--flows hubble: no Cilium pod (label k8s-app=cilium) in kube-system")
@@ -584,8 +609,82 @@ class Flows:
         print(f"flows: agent installed ({self.mode}): privileged DaemonSet {FLOWS_NS}/k8s-flows-agent, "
               f"image {self.args.flows_image}; removed at Ctrl+C")
 
+    # ── Hubble Relay (gRPC, read through the hubble CLI) ──
+    def relay_missing(self):
+        """Why Hubble Relay cannot be used, or '' when it can."""
+        if not shutil.which("hubble"):
+            return "no hubble CLI on this machine (https://github.com/cilium/hubble/releases)"
+        if self.args.hubble_server:
+            return ""
+        r = run_kubectl(self.args, ["get", "service", "-n", "kube-system", "hubble-relay", "-o", "jsonpath={.spec.ports[0].port}"])
+        if r.returncode != 0 or not r.stdout.strip():
+            return "no hubble-relay service in kube-system (Cilium with hubble.relay.enabled)"
+        self.relay_port = r.stdout.strip()
+        return ""
+
+    def open_relay(self):
+        if self.args.hubble_server:
+            return self.args.hubble_server
+        pf = subprocess.Popen(kubectl_args(self.args) + ["port-forward", "-n", "kube-system", "svc/hubble-relay",
+                                                         f"0:{self.relay_port}", "--address=127.0.0.1"],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.relay_procs.append(pf)
+        line = pf.stdout.readline()
+        m = re.search(r"127\.0\.0\.1:(\d+)", line)
+        if not m:
+            raise RuntimeError(f"port-forward to hubble-relay: {line.strip() or pf.stdout.read().strip()}")
+        threading.Thread(target=lambda: [None for _ in pf.stdout], daemon=True).start()
+        return f"127.0.0.1:{m[1]}"
+
+    def close_relay(self):
+        for p in self.relay_procs:
+            if p.poll() is None:
+                p.terminate()
+        self.relay_procs = []
+
+    def relay_reader(self):
+        """`hubble observe --follow` on the relay, lines kept per node until the next collection."""
+        while self.alive:
+            err = ""
+            try:
+                server = self.open_relay()
+                obs = subprocess.Popen(["hubble", "observe", "--server", server, "--follow", "-o", "json", *self.args.hubble_arg],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                self.relay_procs.append(obs)
+                self.status, self.message = "running", ""
+                for line in obs.stdout:
+                    if not self.alive:
+                        break
+                    m = re.search(r'"node_name":"([^"]*)"', line)
+                    node = m[1] if m else "?"
+                    with self.lock:
+                        buf = self.pending.setdefault(node, [])
+                        if len(buf) < 200000:  # a very busy cluster: keep the first ones of each 5 s window
+                            buf.append(line)
+                err = (obs.stderr.read() or "").strip()[-300:]
+            except Exception as e:
+                err = str(e)[:300]
+            self.close_relay()
+            if self.alive:
+                self.status, self.message = "error", err or "hubble observe stopped"
+                time.sleep(5)
+
+    def collect_relay(self):
+        now = time.time()
+        with self.lock:
+            pending, self.pending = self.pending, {}
+        agents = dict(self.agents)
+        for node, lines in pending.items():
+            rec = hubble_record("".join(lines), node, now)
+            rec["mode"], rec["dt"] = "relay", 5
+            self.add(rec, (node, int(now * 1000)))
+            agents[node] = {"node": node, "pod": "hubble-relay", "ready": True, "phase": "Running", "acct": None,
+                            "last": now * 1000, "error": ""}
+        self.agents = agents
+
     def stop(self):
         self.alive = False
+        self.close_relay()
         if self.installed:
             flows_remove(self.args)
             self.installed = False
@@ -609,7 +708,12 @@ class Flows:
         while self.alive:
             t0 = time.time()
             try:
-                self.collect_hubble() if self.mode == "hubble" else self.collect_agents()
+                if self.mode == "relay":
+                    self.collect_relay()
+                elif self.mode == "hubble":
+                    self.collect_hubble()
+                else:
+                    self.collect_agents()
             except Exception as e:  # keep collecting: the page shows the error
                 self.status, self.message = "error", str(e)[:300]
             with self.lock:

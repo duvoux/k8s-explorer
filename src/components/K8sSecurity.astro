@@ -46,10 +46,11 @@ const C: Record<Props['lang'], { title: string; intro: string; back: string; dem
         'Au script du pont : un seul fichier lisible, bibliothèque standard Python uniquement. Comparez son empreinte ci-dessous.',
       ] },
       { h: 'Ce que --flows installe', list: [
-        'Avec Cilium : rien. Le pont lance lui-même « hubble observe » dans les pods Cilium (kubectl exec, avec vos droits), même sans --exec.',
-        'Sinon : un DaemonSet k8s-flows-agent dans le namespace k8s-flows. Le pod est privilégié et sur le réseau de l’hôte, ce qui est nécessaire pour lire conntrack (et lancer bpftrace en mode ebpf). Il ne monte aucun jeton de ServiceAccount.',
+        '--flows (auto) n’installe rien et n’utilise pas exec. Si Cilium a Hubble Relay, le pont le lit par un port-forward vers le service kube-system/hubble-relay (droit pods/portforward sur ce seul service), avec le CLI hubble de votre machine. Avec --hubble-server hôte:port (Relay déjà joignable), il ne faut aucun droit Kubernetes en plus. Sinon, la page montre ce que les NetworkPolicy autorisent, calculé à partir des objets, sans observer de trafic.',
+        '--flows hubble lance « hubble observe » dans les pods cilium-agent (kubectl exec, avec vos droits), même sans --exec. Le droit pods/exec dans kube-system revient à être root sur les nœuds : à éviter en production.',
+        '--flows conntrack ou ebpf : un DaemonSet k8s-flows-agent dans le namespace k8s-flows. Le pod est privilégié et sur le réseau de l’hôte, ce qui est nécessaire pour lire conntrack (et lancer bpftrace en mode ebpf). Il ne monte aucun jeton de ServiceAccount.',
         'L’image est alpine:3.21 (modifiable avec --flows-image). Au démarrage, le pod installe python3 (et bpftrace) avec apk depuis les miroirs Alpine. Limite connue : l’image n’est pas épinglée par empreinte et les paquets sont téléchargés au démarrage.',
-        'Le pont le retire à Ctrl+C ; --flows-remove retire un agent resté en place. N’utilisez pas --flows là où un DaemonSet privilégié n’est pas acceptable.',
+        'Le pont retire l’agent à Ctrl+C ; --flows-remove retire un agent resté en place. N’utilisez pas conntrack ou ebpf là où un DaemonSet privilégié n’est pas acceptable.',
       ] },
       { h: 'L’app de bureau', list: [
         'L’app K8s Explorer (dépôt public, onglet Releases) embarque la page et le pont, construits par un workflow GitHub depuis le code public, avec une attestation de provenance (gh attestation verify) et les SHA-256. kubectl reste nécessaire : sur macOS, l’app le cherche dans le PATH de votre shell de connexion.',
@@ -94,10 +95,11 @@ const C: Record<Props['lang'], { title: string; intro: string; back: string; dem
         'The bridge script. It is one readable file, using the Python standard library only. Compare its fingerprint below.',
       ] },
       { h: 'What --flows installs', list: [
-        'With Cilium: nothing. The bridge itself runs "hubble observe" in the Cilium pods (kubectl exec, with your rights), even without --exec.',
-        'Otherwise: a DaemonSet k8s-flows-agent in the namespace k8s-flows. The pod is privileged and uses the host network, which it needs to read conntrack (and to run bpftrace in ebpf mode). It mounts no ServiceAccount token.',
+        '--flows (auto) installs nothing and uses no exec. When Cilium has Hubble Relay, the bridge reads it through a port-forward to the kube-system/hubble-relay service (pods/portforward on that service only), with the hubble CLI on your machine. With --hubble-server host:port (Relay already reachable), no extra Kubernetes right is needed. Otherwise the page shows what the NetworkPolicies allow, computed from the objects, without observing traffic.',
+        '--flows hubble runs "hubble observe" in the cilium-agent pods (kubectl exec, with your rights), even without --exec. pods/exec in kube-system amounts to root on the nodes: avoid it in production.',
+        '--flows conntrack or ebpf: a DaemonSet k8s-flows-agent in the namespace k8s-flows. The pod is privileged and uses the host network, which it needs to read conntrack (and to run bpftrace in ebpf mode). It mounts no ServiceAccount token.',
         'The image is alpine:3.21 (change it with --flows-image). At start the pod installs python3 (and bpftrace) with apk from the Alpine mirrors. Known limit: the image is not pinned by digest, and the packages are fetched at start.',
-        'The bridge removes it at Ctrl+C; --flows-remove removes a leftover one. Don\'t use --flows where a privileged DaemonSet is not acceptable.',
+        'The bridge removes the agent at Ctrl+C; --flows-remove removes a leftover one. Don\'t use conntrack or ebpf where a privileged DaemonSet is not acceptable.',
       ] },
       { h: 'The desktop app', list: [
         'The K8s Explorer app (public repository, Releases tab) carries the page and the bridge, built by a GitHub workflow from the public code, with a build provenance attestation (gh attestation verify) and the SHA-256. kubectl is still needed: on macOS the app looks for it in your login shell\'s PATH.',
@@ -142,10 +144,11 @@ const C: Record<Props['lang'], { title: string; intro: string; back: string; dem
         'En el script del puente: un solo archivo legible, solo con la biblioteca estándar de Python. Compare su huella más abajo.',
       ] },
       { h: 'Lo que instala --flows', list: [
-        'Con Cilium: nada. El propio puente ejecuta «hubble observe» en los pods de Cilium (kubectl exec, con sus permisos), incluso sin --exec.',
-        'Si no: un DaemonSet k8s-flows-agent en el namespace k8s-flows. El pod es privilegiado y usa la red del host, lo que necesita para leer conntrack (y ejecutar bpftrace en modo ebpf). No monta ningún token de ServiceAccount.',
+        '--flows (auto) no instala nada ni usa exec. Si Cilium tiene Hubble Relay, el puente lo lee por un port-forward al servicio kube-system/hubble-relay (pods/portforward solo en ese servicio), con el CLI hubble de su máquina. Con --hubble-server host:puerto (Relay ya accesible) no hace falta ningún permiso de Kubernetes adicional. Si no, la página muestra lo que permiten las NetworkPolicy, calculado a partir de los objetos, sin observar tráfico.',
+        '--flows hubble ejecuta «hubble observe» en los pods cilium-agent (kubectl exec, con sus permisos), incluso sin --exec. pods/exec en kube-system equivale a ser root en los nodos: evítelo en producción.',
+        '--flows conntrack o ebpf: un DaemonSet k8s-flows-agent en el namespace k8s-flows. El pod es privilegiado y usa la red del host, lo que necesita para leer conntrack (y ejecutar bpftrace en modo ebpf). No monta ningún token de ServiceAccount.',
         'La imagen es alpine:3.21 (se cambia con --flows-image). Al arrancar, el pod instala python3 (y bpftrace) con apk desde los espejos de Alpine. Límite conocido: la imagen no está fijada por huella y los paquetes se descargan al arrancar.',
-        'El puente lo quita con Ctrl+C; --flows-remove quita un agente que haya quedado. No use --flows donde un DaemonSet privilegiado no sea aceptable.',
+        'El puente quita el agente con Ctrl+C; --flows-remove quita un agente que haya quedado. No use conntrack ni ebpf donde un DaemonSet privilegiado no sea aceptable.',
       ] },
       { h: 'La app de escritorio', list: [
         'La app K8s Explorer (repositorio público, pestaña Releases) incluye la página y el puente, construidos por un workflow de GitHub desde el código público, con una atestación de procedencia (gh attestation verify) y los SHA-256. kubectl sigue siendo necesario: en macOS, la app lo busca en el PATH de su shell de inicio de sesión.',
