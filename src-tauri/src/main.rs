@@ -65,6 +65,8 @@ fn main() {
             let handle = app.handle().clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("loading.html".into()))
                 .title("K8s Explorer")
+                // dark before the page paints (WebKitGTK otherwise shows white on a light desktop)
+                .background_color(tauri::webview::Color(10, 10, 10, 255))
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(900.0, 600.0)
                 .on_navigation(move |url| {
