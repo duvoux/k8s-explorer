@@ -2,6 +2,7 @@
 // sit in a spherical cap around their hub, optional links join items (e.g. same practice site).
 // Plain Canvas 2D + hand-rolled 3D projection: no dependency, CSP-friendly.
 
+import { spin, spinControl } from './spin';
 export interface SphereItem {
   id: string;
   label: string;
@@ -29,7 +30,7 @@ export type Selection =
 export interface SphereOptions {
   onSelect?: (sel: Selection) => void;
   onHover?: (sel: Selection, x: number, y: number) => void;
-  /** Disable auto-rotation and focus animations */
+  /** Disable focus animations (auto-rotation: lib/spin.ts, paused by default under reduced motion) */
   reducedMotion?: boolean;
   /** Hub colour when items carry their own colours (default: one golden-angle hue per group) */
   hubColor?: string;
@@ -156,7 +157,9 @@ export class SphereGraph {
     this.bind();
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
+    this.spinOff = spinControl(canvas);
   }
+  private spinOff: () => void;
 
   private readTheme() {
     const cs = getComputedStyle(document.documentElement);
@@ -475,8 +478,8 @@ export class SphereGraph {
       this.rotateBy(this.vel.x, this.vel.y);
       this.vel.x *= 0.94;
       this.vel.y *= 0.94;
-    } else if (!this.opts.reducedMotion && !this.drag && !this.selected && t - this.idleSince > 2500) {
-      this.rotateBy(0.0016, 0);
+    } else if (spin.factor() > 0 && !this.drag && !this.selected && t - this.idleSince > 2500) {
+      this.rotateBy(0.0016 * spin.factor(), 0);
     }
     // Bars grow / shrink smoothly towards their target
     for (const n of this.nodes) {
@@ -639,6 +642,7 @@ export class SphereGraph {
 
   destroy() {
     cancelAnimationFrame(this.raf);
+    this.spinOff();
     this.ro.disconnect();
     window.removeEventListener('pointerdown', this.onWinDown, true);
     window.removeEventListener('keydown', this.onKeyDown, true);

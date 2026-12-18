@@ -34,6 +34,7 @@ import '@babylonjs/core/Materials/Textures/Loaders/envTextureLoader';
 import '@babylonjs/core/Layers/effectLayerSceneComponent';
 import '@babylonjs/core/Culling/ray';
 
+import { spin, spinControl } from './spin';
 export type PodState = 'ok' | 'warn' | 'bad' | 'pending' | 'done' | 'term';
 /** node: the platform (a node, or a group: namespace, workload…); h: height factor for the chosen measure (1 = none) */
 export interface Pod3D { id: string; ns: string; name: string; node: string | null; state: PodState; sort: string; h: number; data: unknown }
@@ -190,13 +191,15 @@ export function createClusterScene(canvas: HTMLCanvasElement, o: SceneOpts): Clu
       .addInPlace(camera.getDirection(Vector3.Up()).scaleInPlace(dy * sp));
   };
 
-  if (!o.reducedMotion) {
-    camera.useAutoRotationBehavior = true;
-    const ar = camera.autoRotationBehavior!;
-    ar.idleRotationSpeed = 0.04;
-    ar.idleRotationWaitTime = 6000;
-    ar.idleRotationSpinupTime = 3000;
-  }
+  // auto-rotation: paused or not and how fast, shared by every explorer (lib/spin.ts)
+  camera.useAutoRotationBehavior = true;
+  const ar = camera.autoRotationBehavior!;
+  ar.idleRotationWaitTime = 6000;
+  ar.idleRotationSpinupTime = 3000;
+  const spinSpeed = () => { ar.idleRotationSpeed = 0.04 * spin.factor(); };
+  spinSpeed();
+  const spinOffSub = spin.on(spinSpeed);
+  const spinOffCtl = spinControl(canvas);
 
   const hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);
   hemi.intensity = 0.25;
@@ -907,6 +910,8 @@ export function createClusterScene(canvas: HTMLCanvasElement, o: SceneOpts): Clu
       return `WebGL${engine.webGLVersion} · ${gl.renderer || gl.vendor}`;
     },
     dispose() {
+      spinOffSub();
+      spinOffCtl();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
