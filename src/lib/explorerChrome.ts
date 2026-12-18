@@ -5,9 +5,9 @@
 
 type Lang = 'fr' | 'en' | 'es';
 const L = {
-  fr: { fold: '▴ réduire l’en-tête', unfold: '▾ en-tête', full: '⛶ plein écran', exit: '✕ quitter le plein écran' },
-  en: { fold: '▴ collapse header', unfold: '▾ header', full: '⛶ full screen', exit: '✕ exit full screen' },
-  es: { fold: '▴ plegar el encabezado', unfold: '▾ encabezado', full: '⛶ pantalla completa', exit: '✕ salir de pantalla completa' },
+  fr: { fold: '▴ réduire l’en-tête', unfold: '▾ en-tête', full: '⛶ plein écran', exit: '✕ quitter le plein écran', dark: '☽ sombre', light: '☀ clair', auto: '◐ auto', theme: 'Changer de thème' },
+  en: { fold: '▴ collapse header', unfold: '▾ header', full: '⛶ full screen', exit: '✕ exit full screen', dark: '☽ dark', light: '☀ light', auto: '◐ auto', theme: 'Switch theme' },
+  es: { fold: '▴ plegar el encabezado', unfold: '▾ encabezado', full: '⛶ pantalla completa', exit: '✕ salir de pantalla completa', dark: '☽ oscuro', light: '☀ claro', auto: '◐ auto', theme: 'Cambiar de tema' },
 };
 const btn = 'text-xs border border-terminal-green/50 text-terminal-green hover:bg-terminal-green/10 px-3 py-1 rounded transition-colors';
 /** below this, layouts stack and the components' own heights are kept */
@@ -46,6 +46,30 @@ export function initExplorerChrome() {
   full.type = 'button';
   full.className = btn;
   bar.prepend(fold, full);
+
+  // ── theme, where the page has no theme toggle of its own. In the desktop apps (<html data-app>): dark unless
+  // light was chosen, whatever the system's setting (a light desktop turned the whole explorer light); on a
+  // page of the site: auto (the system's) → light → dark, like the site's own toggle ──
+  if (!document.getElementById('theme-toggle')) {
+    const app = root.hasAttribute('data-app');
+    const tb = document.createElement('button');
+    tb.type = 'button';
+    tb.className = btn;
+    tb.title = T.theme;
+    const saved = () => localStorage.getItem('theme') as 'light' | 'dark' | null;
+    const setTheme = (t: 'light' | 'dark' | null) => {
+      if (t) localStorage.setItem('theme', t); else localStorage.removeItem('theme');
+      const eff = t ?? (app ? 'dark' : null);
+      if (eff) root.setAttribute('data-theme', eff); else root.removeAttribute('data-theme');
+      tb.textContent = eff === 'dark' ? T.dark : eff === 'light' ? T.light : T.auto;
+    };
+    setTheme(saved());
+    tb.addEventListener('click', () => {
+      const cur = saved() ?? (app ? 'dark' : null);
+      setTheme(app ? (cur === 'dark' ? 'light' : 'dark') : cur === null ? 'light' : cur === 'light' ? 'dark' : null);
+    });
+    bar.prepend(tb);
+  }
   bar.classList.add('flex-wrap', 'justify-end');
 
   let folded = localStorage.getItem(KEY) === '1';
