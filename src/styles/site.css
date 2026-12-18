@@ -56,6 +56,14 @@
   @media (prefers-color-scheme: light) {
     :root:not([data-theme="dark"]) :is(.bg-black\/30, .bg-black\/40, .bg-black\/60) { background-color: rgb(0 0 0 / 0.05); }
   }
+  /* Tooltips, pop-ups, dialogs and sticky headers drawn dark gray (bg-gray-900/950) take the page's background:
+     light in the light theme, still dark inside the dark islands below (3D stages), which redefine --t-bg */
+  [data-theme="light"] :is(.bg-gray-900, .bg-gray-900\/95, .bg-gray-950) { background-color: var(--t-bg); }
+  [data-theme="light"] .bg-gray-900\/95 { box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) :is(.bg-gray-900, .bg-gray-900\/95, .bg-gray-950) { background-color: var(--t-bg); }
+    :root:not([data-theme="dark"]) .bg-gray-900\/95 { box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); }
+  }
   /* Dark islands (3D stages, shell terminals: black whatever the theme) keep the dark palette inside, so their
      buttons, labels and panels stay readable */
   .bg-black, [data-stage] {
@@ -65,6 +73,10 @@
   :root :is(.bg-black, [data-stage]) .bg-black\/30 { background-color: rgb(0 0 0 / 0.3); }
   :root :is(.bg-black, [data-stage]) .bg-black\/40 { background-color: rgb(0 0 0 / 0.4); }
   :root :is(.bg-black, [data-stage]) .bg-black\/60 { background-color: rgb(0 0 0 / 0.6); }
+
+  /* Explorers: a resource just jumped to (related resource, graph, paths…) flashes its title */
+  @keyframes explorerFlash { 0%, 40% { background: color-mix(in srgb, var(--t-yellow) 35%, transparent); } 100% { background: transparent; } }
+  .flash { animation: explorerFlash 1.2s ease-out; border-radius: 3px; }
 
   ::selection {
     background: var(--t-green);
