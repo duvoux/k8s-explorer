@@ -5,7 +5,7 @@ export interface Bridge { base: string; token: string }
 export interface BridgeContext { id: string; name: string; cluster: string; namespace: string; file: string }
 export interface BridgeInfo {
   version: string; context: string; contextId?: string; contexts?: BridgeContext[];
-  secrets: boolean; exec?: boolean; write: boolean; flows?: string;
+  secrets: boolean; exec?: boolean; write: boolean; /** --all: --write and --exec at once */ all?: boolean; flows?: string;
 }
 
 export interface Res {

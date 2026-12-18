@@ -47,26 +47,29 @@ export function initExplorerChrome() {
   full.className = btn;
   bar.prepend(fold, full);
 
-  // ── theme, where the page has no theme toggle of its own. In the desktop apps (<html data-app>): dark unless
-  // light was chosen, whatever the system's setting (a light desktop turned the whole explorer light); on a
-  // page of the site: auto (the system's) → light → dark, like the site's own toggle ──
+  // ── theme, where the page has no theme toggle of its own. Dark unless light was chosen; in the desktop apps
+  // (<html data-app>) whatever the system's setting (a light desktop turned the whole explorer light); on a
+  // page of the site: dark → light → auto (the system's), like the site's own toggle ──
   if (!document.getElementById('theme-toggle')) {
     const app = root.hasAttribute('data-app');
     const tb = document.createElement('button');
     tb.type = 'button';
     tb.className = btn;
     tb.title = T.theme;
-    const saved = () => localStorage.getItem('theme') as 'light' | 'dark' | null;
-    const setTheme = (t: 'light' | 'dark' | null) => {
-      if (t) localStorage.setItem('theme', t); else localStorage.removeItem('theme');
-      const eff = t ?? (app ? 'dark' : null);
+    // dark unless the visitor chose otherwise ('auto' follows the system, except in the desktop apps)
+    type Th = 'light' | 'dark' | 'auto';
+    const saved = (): Th => { const v = localStorage.getItem('theme'); return v === 'light' || v === 'auto' ? v : 'dark'; };
+    const apply = (t: Th) => {
+      const eff = t === 'auto' ? (app ? 'dark' : null) : t;
       if (eff) root.setAttribute('data-theme', eff); else root.removeAttribute('data-theme');
-      tb.textContent = eff === 'dark' ? T.dark : eff === 'light' ? T.light : T.auto;
+      tb.textContent = t === 'auto' && !app ? T.auto : eff === 'light' ? T.light : T.dark;
     };
-    setTheme(saved());
+    apply(saved());
     tb.addEventListener('click', () => {
-      const cur = saved() ?? (app ? 'dark' : null);
-      setTheme(app ? (cur === 'dark' ? 'light' : 'dark') : cur === null ? 'light' : cur === 'light' ? 'dark' : null);
+      const cur = saved();
+      const next: Th = app ? (cur === 'light' ? 'dark' : 'light') : cur === 'dark' ? 'light' : cur === 'light' ? 'auto' : 'dark';
+      localStorage.setItem('theme', next);
+      apply(next);
     });
     bar.prepend(tb);
   }

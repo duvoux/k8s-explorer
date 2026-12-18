@@ -88,6 +88,12 @@ def parse_args():
     p.add_argument("--exec", action="store_true", help="allow a shell in pods (kubectl exec)")
     p.add_argument("--write", action="store_true", help="allow editing, scaling, restarting and deleting objects")
     p.add_argument("--secrets", action="store_true", help="also allow reading (and with --write, editing) secrets")
+    p.add_argument("--environment", metavar="PATH",
+                   help="image for the reflections of the 3D view (.env, .hdr, or an equirectangular .jpg/.png, 32 MB max), "
+                        "served read-only to the page on GET /environment; default: ~/.config/k8s-explorer/environment.env|hdr|jpg|png if it exists")
+    p.add_argument("--background", metavar="PATH",
+                   help="picture behind the sphere and 3D views (.jpg/.png, 32 MB max), served read-only to the page on "
+                        "GET /background; default: ~/.config/k8s-explorer/background.jpg|jpeg|png if it exists")
     p.add_argument("--origin", action="append", default=[],
                    help="extra allowed page origin, e.g. http://localhost:4321 for `make dev`")
     p.add_argument("--no-default-origin", action="store_true",
@@ -104,7 +110,13 @@ def parse_args():
     p.add_argument("--flows-image", default="alpine:3.21",
                    help="agent image (python3 and, for ebpf, bpftrace are added with apk when missing)")
     p.add_argument("--flows-remove", action="store_true", help="remove the k8s-flows agent and exit")
-    return p.parse_args()
+    p.add_argument("--all", action="store_true", help="every action the bridge offers, as --write --exec (not --secrets: give it yourself)")
+    a = p.parse_args()
+    if a.all:  # a shortcut, said out loud: what it turns on is printed at startup and shown in the page
+        for k in ('write', 'exec'):
+            setattr(a, k, True)
+        print("--all: --write --exec" + (" (not --secrets)"))
+    return a
 
 
 def kubectl_args(args):
@@ -837,6 +849,45 @@ def hubble_record(text, node, now):
             "drops": [[*k, n] for k, n in drops.items()]}
 
 
+# ── Images of the views (served read-only on GET /environment and GET /background) ──
+ENV_TYPES = {".env": "application/octet-stream", ".hdr": "image/vnd.radiance", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
+ENV_MAGIC = {".env": (b"\x86\x16\x87\x96\xf6\xd6\x96\x36",), ".hdr": (b"#?RADIANCE", b"#?RGBE"), ".jpg": (b"\xff\xd8\xff",),
+             ".jpeg": (b"\xff\xd8\xff",), ".png": (b"\x89PNG\r\n\x1a\n",)}
+ENV_MAX = 32 * 2**20
+BG_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
+
+
+def env_path(arg, name, stem="environment", types=ENV_TYPES):
+    """--environment / --background, else ~/.config/<name>/<stem>.<ext> if one exists, else None"""
+    if arg:
+        return os.path.abspath(os.path.expanduser(arg))
+    base = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), name)
+    for ext in types:
+        p = os.path.join(base, stem + ext)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def env_read(path, types=ENV_TYPES, what="environment"):
+    """(bytes, content type), or (None, why): only that one file, of a known type, under 32 MB"""
+    if not path:
+        return None, f"no {what} image (--{what} PATH, or {what}.{'|'.join(t.lstrip('.') for t in types)} in the bridge's config folder)"
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in types:
+        return None, f"{what} image: {', '.join(types)} only"
+    try:
+        with open(path, "rb") as f:
+            data = f.read(ENV_MAX + 1)
+    except OSError as e:
+        return None, f"{what} image: {e.strerror}"
+    if len(data) > ENV_MAX:
+        return None, f"{what} image over 32 MB"
+    if not data.startswith(ENV_MAGIC[ext]):
+        return None, f"{what} image: not a {ext} file"
+    return data, types[ext]
+
+
 def make_handler(cfg):
     class Handler(BaseHTTPRequestHandler):
         server_version = "k8s-bridge/" + VERSION
@@ -907,6 +958,21 @@ def make_handler(cfg):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if path in ("/environment", "/background"):
+                data, kind = (env_read(cfg["environment"]) if path == "/environment"
+                              else env_read(cfg["background"], BG_TYPES, "background"))
+                if data is None:
+                    return self.fail(404, kind)
+                self.send_response(200)
+                self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
+                self.send_header("Vary", "Origin")
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if path in ("/bridge", "/flows", "/contexts"):
                 if path == "/flows" and not cfg["flows"]:
                     return self.fail(404, "flows: no context selected yet" if cfg["args"].flows
@@ -922,7 +988,7 @@ def make_handler(cfg):
                 else:
                     body = json.dumps({"version": VERSION, "context": cfg["context"], "contextId": cfg["ctx_id"],
                                        "contexts": public_contexts(cfg), "secrets": cfg["secrets"],
-                                       "exec": cfg["exec"], "write": cfg["write"],
+                                       "exec": cfg["exec"], "write": cfg["write"], "all": cfg["args"].all,
                                        "flows": (cfg["flows"].mode if cfg["flows"] else
                                                  "pending" if cfg["args"].flows else "")}).encode()
                 self.send_response(200)
@@ -1153,6 +1219,8 @@ def main():
         "write": args.write, "verbose": False, "flows": None, "args": args, "contexts": contexts,
         "ctx_id": "", "context": "", "switch_lock": threading.Lock(), "origins": origins,
         "hosts": {f"127.0.0.1:{args.port}", f"localhost:{args.port}"},
+        "environment": env_path(args.environment, "k8s-explorer"),
+        "background": env_path(args.background, "k8s-explorer", "background", BG_TYPES),
     }
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(cfg))
@@ -1208,6 +1276,9 @@ def main():
     links = ([PAGE] if default_origins else []) + [f"{o}/k8s" for o in sorted(origins - default_origins)]
     for i, page in enumerate(links):
         print(f"{'Open:' if i == 0 else '  or:'} {page}#bridge=127.0.0.1:{args.port}&token={token}")
+    print(f"3D reflections: {cfg['environment']}" if cfg["environment"] else "3D reflections: the page's own image (--environment PATH to serve another)")
+    if cfg["background"]:
+        print(f"View background: {cfg['background']}")
     print("Ctrl+C to stop.")
     try:
         server.serve_forever()

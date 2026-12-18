@@ -25,7 +25,6 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
-import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
@@ -35,6 +34,9 @@ import '@babylonjs/core/Layers/effectLayerSceneComponent';
 import '@babylonjs/core/Culling/ray';
 
 import { spin, spinControl } from './spin';
+import { attachEnvironment } from './envPicker';
+import { background, backgroundControl } from './viewBackground';
+import '@babylonjs/core/Helpers/sceneHelpers';
 export type PodState = 'ok' | 'warn' | 'bad' | 'pending' | 'done' | 'term';
 /** node: the platform (a node, or a group: namespace, workload…); h: height factor for the chosen measure (1 = none) */
 export interface Pod3D { id: string; ns: string; name: string; node: string | null; state: PodState; sort: string; h: number; data: unknown }
@@ -114,10 +116,34 @@ export function createClusterScene(canvas: HTMLCanvasElement, o: SceneOpts): Clu
   scene.fogDensity = 0.0045;
 
   // Look: studio environment for the reflections, ACES tone mapping
-  const env = CubeTexture.CreateFromPrefilteredData(o.envUrl, scene);
-  env.gammaSpace = false;
-  scene.environmentTexture = env;
-  scene.environmentIntensity = 0.9;
+  // the reflections' image: the page's, the bridge's or the visitor's own (lib/envPicker.ts, 🖼 over the scene)
+  const envOff = attachEnvironment(scene, canvas, o.envUrl, 0.9, () => void paintBg());
+  // background: none, a picture behind a transparent scene, or the reflection image as a sky (lib/viewBackground.ts)
+  let sky: Mesh | null = null;
+  let bgGen = 0;
+  // set once the ground exists: with a background, the fog is off and the ground fades out to let it show
+  let groundForBg: ((on: boolean) => void) | null = null;
+  async function paintBg() {
+    const g = ++bgGen;
+    const pic = background.mode === 'image' ? await background.picture() : null;
+    if (g !== bgGen || scene.isDisposed) return;
+    sky?.dispose(false, true);
+    sky = null;
+    scene.clearColor = Color4.FromHexString(`${PAL.bg}${pic ? '00' : 'ff'}`);
+    const shown = !!pic || (background.mode === 'reflection' && !!scene.environmentTexture);
+    scene.fogEnabled = !shown;
+    groundForBg?.(shown);
+    if (background.mode === 'reflection' && scene.environmentTexture) {
+      sky = scene.createDefaultSkybox(scene.environmentTexture, true, 1500, 0.15, false);
+      if (sky?.material) {
+        const m = sky.material as PBRMaterial;
+        m.fogEnabled = false;
+        m.environmentIntensity = 1 - background.veil;
+      }
+    }
+  }
+  const bgOffSub = background.on(() => void paintBg());
+  const bgOffCtl = backgroundControl(canvas, true);
   const ip = scene.imageProcessingConfiguration;
   ip.toneMappingEnabled = true;
   ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
@@ -232,6 +258,23 @@ export function createClusterScene(canvas: HTMLCanvasElement, o: SceneOpts): Clu
   ground.material = groundMat;
   ground.position.y = -0.01;
   ground.isPickable = false;
+  // a radial fade (opaque in the middle, transparent at the edge), used only when a background shows behind the scene
+  let fade: DynamicTexture | null = null;
+  groundForBg = on => {
+    if (on && !fade) {
+      fade = new DynamicTexture('groundFade', { width: 256, height: 256 }, scene, true);
+      const g = fade.getContext() as CanvasRenderingContext2D;
+      const r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+      r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.9)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = r; g.fillRect(0, 0, 256, 256);
+      fade.hasAlpha = true;
+      fade.update();
+    }
+    groundMat.opacityTexture = on ? fade : null;
+    groundMat.alpha = on ? 0.35 : 1; // the grid stays, the picture shows through
+    groundMat.transparencyMode = on ? PBRMaterial.PBRMATERIAL_ALPHABLEND : PBRMaterial.PBRMATERIAL_OPAQUE;
+  };
+  void paintBg();
 
   // ── Materials ──
   const platMat = new PBRMaterial('plat', scene);
@@ -912,6 +955,9 @@ export function createClusterScene(canvas: HTMLCanvasElement, o: SceneOpts): Clu
     dispose() {
       spinOffSub();
       spinOffCtl();
+      envOff();
+      bgOffSub();
+      bgOffCtl();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);

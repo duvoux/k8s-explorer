@@ -3,6 +3,7 @@
 // Plain Canvas 2D + hand-rolled 3D projection: no dependency, CSP-friendly.
 
 import { spin, spinControl } from './spin';
+import { backgroundControl } from './viewBackground';
 export interface SphereItem {
   id: string;
   label: string;
@@ -158,8 +159,10 @@ export class SphereGraph {
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
     this.spinOff = spinControl(canvas);
+    this.bgOff = backgroundControl(canvas, false);
   }
   private spinOff: () => void;
+  private bgOff: () => void;
 
   private readTheme() {
     const cs = getComputedStyle(document.documentElement);
@@ -643,6 +646,7 @@ export class SphereGraph {
   destroy() {
     cancelAnimationFrame(this.raf);
     this.spinOff();
+    this.bgOff();
     this.ro.disconnect();
     window.removeEventListener('pointerdown', this.onWinDown, true);
     window.removeEventListener('keydown', this.onKeyDown, true);

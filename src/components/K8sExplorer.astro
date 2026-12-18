@@ -222,6 +222,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
 </style>
 
 <script>
+  import { setEnvBridge } from '../lib/envBridge';
   import {
     DEMO_BASE, isDemo, K8sError, age, basePath, bridgeInfo, discover, selectContext, escapeHtml, get, getJson, listTable, loadBridge, objectPath, send,
     execSocket, readLines, resLabel, resolve, rowHealth, saveBridge, serverVersion, toYaml, watchTable, yamlHtml,
@@ -390,6 +391,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     try {
       info = await bridgeInfo(b);
       saveBridge(b);
+      setEnvBridge(b);
       $('k8s-demo-banner').hidden = !isDemo(b);
       $('k8s-hint-write').hidden = !info.write;
       $('k8s-ctx').textContent = info.context || '?';
@@ -401,7 +403,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
         flash(T.pickCtx);
         return;
       }
-      $('k8s-mode').textContent = (info.write ? T.write : T.readOnly) + (info.exec ? ` + ${T.exec}` : '') + (info.secrets ? ` · ${T.secrets}` : '');
+      $('k8s-mode').textContent = (info.all ? '⚡ --all · ' : '') + (info.write ? T.write : T.readOnly) + (info.exec ? ` + ${T.exec}` : '') + (info.secrets ? ` · ${T.secrets}` : '');
       serverVersion(b).then((v) => { $('k8s-ver').textContent = v.gitVersion; }).catch(() => {});
       all = await discover(b);
       $('k8s-res').innerHTML = all.flatMap((r) => [r.resource, ...r.short]).filter((v, i, a) => a.indexOf(v) === i)
@@ -486,6 +488,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     listCtl?.abort(); detailCtl?.abort();
     flowsView.hide();
     saveBridge(null);
+    setEnvBridge(null);
     bridge = null;
     history.replaceState(null, '', location.pathname);
     showConnect();
