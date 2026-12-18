@@ -1,6 +1,6 @@
 [package]
 name = "k8s-explorer"
-version = "1.3.0"
+version = "1.4.0"
 description = "K8s Explorer: the /k8s explorer of duvoux.net as a desktop app, with its bridge inside"
 license = "MIT"
 edition = "2021"
