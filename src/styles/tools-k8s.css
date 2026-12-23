@@ -1,0 +1,221 @@
+/* /k8s in the control-room look, and what it shares with /ceph (health board, sphere, 3D, tables).
+   #k8s only: views and kinds in one rail, the row's actions, the detail. */
+
+/* ── both explorers ── */
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) { font-family: var(--lk-font); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-skip:not(#_) { display: none; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .font-mono:not(textarea, pre) { font-family: inherit; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) textarea { background: var(--lk-deep); font-family: var(--lk-mono); font-size: 0.8125rem; line-height: 1.6; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) button.border[aria-pressed='true'] { background: var(--lk-on); border-color: var(--lk-on); color: var(--lk-on-ink); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) button.border[aria-pressed='true'] .text-terminal-dim { color: inherit; opacity: 0.7; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-help { font-size: 0.9375rem; color: var(--lk-soft); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-help > summary { width: max-content; max-width: 100%; padding: 6px 0; color: var(--t-blue); font-weight: 500; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-help > p { margin: 4px 0 8px; line-height: 1.55; white-space: normal; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-help dl > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 5px 0; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-help dt { min-width: 11rem; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-note { margin-top: 14px; color: var(--lk-soft); font-size: 0.9375rem; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) aside .lk-note { margin-top: 10px; font-size: 0.875rem; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-connect code { padding: 3px 8px; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) kbd { min-width: 24px; padding: 1px 6px; border: 1px solid var(--lk-rule); border-radius: 5px; color: var(--lk-soft); font-family: var(--lk-mono); font-size: 0.8125rem; text-align: center; }
+html.topic-theme[data-topic='tools'] :is(#k8s-keys, #ceph .lk-keys) .lk-help { margin-top: 6px; }
+html.topic-theme[data-topic='tools'] :is(#k8s-keys, #ceph .lk-keys) .lk-help > div { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 6px 0 10px; font-size: 0.875rem; }
+
+/* tables: the name leads, the state alone is coloured */
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows thead { background: var(--lk-panel); color: var(--lk-soft); z-index: 1; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows th { padding: 9px 14px; text-decoration: none; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows th:hover { color: var(--lk-ink); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows td { padding: 7px 14px; color: var(--lk-soft); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows td:is([data-c='Name'], [data-name]) { color: var(--lk-ink); font-weight: 500; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows tr.sel { background: color-mix(in srgb, var(--lk-lime) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lk-main) 45%, transparent); }
+html.topic-theme[data-topic='tools'] #k8s .lk-rows td[data-state] { color: var(--lk-ink); }
+html.topic-theme[data-topic='tools'] #k8s .lk-rows td[data-state]::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--lk-main); vertical-align: 1px; }
+html.topic-theme[data-topic='tools'] #k8s .lk-rows .h-bad td[data-state] { color: var(--t-red); }
+html.topic-theme[data-topic='tools'] #k8s .lk-rows .h-warn td[data-state] { color: var(--t-yellow); }
+html.topic-theme[data-topic='tools'] #k8s .lk-rows .h-done td[data-state] { color: var(--lk-soft); }
+html.topic-theme[data-topic='tools'] #k8s .lk-rows :is(.h-bad, .h-warn) td[data-state]::before { background: currentColor; }
+html.topic-theme[data-topic='tools'] #k8s .lk-rows .h-done td[data-state]::before { background: var(--t-gray); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows td.text-terminal-red { color: var(--t-red); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows td.text-terminal-yellow { color: var(--t-yellow); }
+
+/* popups, dialogs, legends: the green of the terminal written in the shared scripts */
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .bg-gray-950 { background: var(--lk-panel); border-color: var(--lk-rule); }
+html.topic-theme[data-topic='tools'] :is(#k8s-fhelp, #ceph-fhelp) { padding: 14px 16px; }
+html.topic-theme[data-topic='tools'] :is(#k8s-fhelp, #ceph-fhelp) td { padding: 4px 12px 4px 0; border: 0; white-space: normal; }
+html.topic-theme[data-topic='tools'] :is(#k8s-fhelp, #ceph-fhelp) tr:hover { background: none; }
+html.topic-theme[data-topic='tools'] :is(#k8s-fhelp, #ceph-fhelp) td:first-child { color: var(--lk-ink); font-family: var(--lk-mono); white-space: nowrap; }
+html.topic-theme[data-topic='tools'] :is(#k8s-fhelp, #ceph-fhelp) [data-ex] { color: var(--t-blue); font-family: var(--lk-mono); text-decoration: underline; text-underline-offset: 3px; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) dialog { padding: 22px 24px; border-radius: 12px; font-size: 1rem; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) dialog button[class*='red'] { border-color: var(--t-red); color: var(--t-red); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) button[data-lstate] { min-height: 32px; padding: 4px 8px; border-radius: 7px; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) button[data-lstate]:hover { background: var(--lk-mark); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) button[data-lstate][aria-pressed] { border-color: transparent !important; background: none; color: var(--lk-ink); font-weight: 400; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) button[data-lstate][aria-pressed='true'] { background: var(--lk-on) !important; color: var(--lk-on-ink); }
+html.topic-theme[data-topic='tools'] #k8s-labels[style*='border-color'] { border-color: var(--lk-main) !important; }
+html.topic-theme[data-topic='tools'] #k8s button[data-tv] { min-height: 28px; padding: 2px 9px; font-size: 0.875rem; font-weight: 400; }
+html.topic-theme[data-topic='tools'] #k8s button[data-tv][aria-pressed='true'] { background: var(--lk-on) !important; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-ramp { background: linear-gradient(90deg, var(--lk-main) 45%, var(--t-yellow) 55% 75%, var(--t-red) 85%) !important; }
+
+/* sphere and 3D: the drawing, then its settings in one column */
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) div:has(> canvas[id]) { background: var(--lk-deep); border-radius: 11px; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) aside:not(.hb-aside, .sfs-panel) { font-size: 0.875rem; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) aside label:has(> select) { justify-content: space-between; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) aside label select { max-width: 10.500rem; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-info { padding: 12px 14px; border: 0; border-radius: 9px; background: var(--lk-panel); line-height: 1.55; overflow-wrap: anywhere; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-info b { color: var(--lk-ink); font-weight: 600; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-info .lk-help > summary { padding: 2px 0; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-info :is(.text-terminal-green) { color: var(--lk-main); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) aside ul button[data-group] { padding: 4px 8px; border-radius: 6px; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) aside ul button[data-group]:hover { background: var(--lk-mark); }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) [data-stage] button.border { background: var(--lk-panel); color: var(--t-white); }
+
+/* health board: score, gauges in a row, then the list of problems; no box in a box */
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .hb:not(#_) { padding: 0; border: 0; background: none; }
+html.topic-theme[data-topic='tools'] .hb > :not([hidden]) ~ :not([hidden]) { margin-top: 20px; }
+html.topic-theme[data-topic='tools'] .hb-head { gap: 20px; }
+html.topic-theme[data-topic='tools'] .hb-head svg text { font-weight: 600; letter-spacing: -0.02em; }
+html.topic-theme[data-topic='tools'] .hb-head p.text-xs { color: var(--lk-soft); }
+html.topic-theme[data-topic='tools'] .hb-verdict { font-size: 1.875rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; text-transform: lowercase; }
+html.topic-theme[data-topic='tools'] .hb-verdict::first-letter { text-transform: uppercase; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .hb-gauge:not(#_) { padding: 12px 14px; border: 0; }
+html.topic-theme[data-topic='tools'] .hb-gauge > p:first-child { font-size: 0.8125rem; }
+html.topic-theme[data-topic='tools'] .hb-gauge > p:nth-child(2) { margin: 2px 0 8px; font-weight: 600; font-size: 1.375rem; letter-spacing: -0.02em; }
+html.topic-theme[data-topic='tools'] .hb-gauge > p:nth-child(2) .text-sm { font-size: 0.9375rem; font-weight: 400; letter-spacing: 0; }
+html.topic-theme[data-topic='tools'] .hb-gauge > div { background: var(--lk-line); }
+html.topic-theme[data-topic='tools'] .hb-gauge > p:last-child:not(:first-child, :nth-child(2)) { font-size: 0.8125rem; }
+html.topic-theme[data-topic='tools'] main .hb h3 { font-size: 1.0625rem; }
+html.topic-theme[data-topic='tools'] .hb-issue:not(#_) { margin: 0; padding: 16px 0; border-width: 1px 0 0; border-radius: 0; border-color: var(--lk-line); }
+html.topic-theme[data-topic='tools'] .hb-issue > div:first-child { gap: 16px; }
+html.topic-theme[data-topic='tools'] .hb-prio { min-width: 6.250rem; padding: 3px 10px; border-radius: 6px; font-weight: 500; text-align: center; }
+html.topic-theme[data-topic='tools'] .hb-prio:not(.text-terminal-dim) { border-color: transparent; background: color-mix(in srgb, currentColor 14%, transparent); }
+html.topic-theme[data-topic='tools'] .hb-issue p { line-height: 1.5; }
+html.topic-theme[data-topic='tools'] .hb-issue p.font-bold { font-weight: 600; font-size: 1rem; }
+html.topic-theme[data-topic='tools'] .hb-issue p.font-bold > span { margin-left: 6px; padding: 0; border: 0; font-size: 0.8125rem; vertical-align: baseline; }
+html.topic-theme[data-topic='tools'] .hb-issue .hb-impact { color: var(--lk-ink); }
+html.topic-theme[data-topic='tools'] .hb-issue .text-terminal-cyan { font-family: var(--lk-mono); font-size: 0.8125rem; line-height: 1.6; }
+html.topic-theme[data-topic='tools'] .hb button.border:not(#_) { display: inline-block; font-weight: 500; }
+html.topic-theme[data-topic='tools'] .hb button.border::first-letter { text-transform: uppercase; }
+html.topic-theme[data-topic='tools'] .hb-aside { font-size: 0.875rem; }
+html.topic-theme[data-topic='tools'] .hb-aside > * + *:not(#_) { margin-top: 22px; }
+html.topic-theme[data-topic='tools'] .hb-aside li > button { padding: 5px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 7px; }
+html.topic-theme[data-topic='tools'] .hb-aside li > button:hover { background: var(--lk-mark); }
+html.topic-theme[data-topic='tools'] .hb-aside li > button [class*='text-[10px]'] { font-size: 0.8125rem; }
+html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .text-terminal-cyan\/15 { background: var(--lk-mark); }
+@media (min-width: 1024px) { html.topic-theme[data-topic='tools'] .hb > :last-child { gap: 36px; } }
+
+/* ── /k8s: views, then the usual kinds, in one rail ── */
+html.topic-theme[data-topic='tools'] #k8s-kinds p { padding: 0 12px; color: var(--t-gray); font-size: 0.8125rem; }
+html.topic-theme[data-topic='tools'] #k8s-kinds button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-radius: 7px; color: var(--lk-soft); font-size: 0.875rem; white-space: nowrap; }
+html.topic-theme[data-topic='tools'] #k8s-kinds button:hover { background: var(--lk-mark); color: var(--lk-ink); }
+html.topic-theme[data-topic='tools'] #k8s-kinds button[aria-pressed='true'] { background: var(--lk-mark); color: var(--lk-ink); font-weight: 500; }
+html.topic-theme[data-topic='tools'] #k8s-kinds button span { color: var(--lk-soft); font-weight: 400; font-variant-numeric: tabular-nums; }
+@media (min-width: 1024px) {
+  html.topic-theme[data-topic='tools'] .lk-cols > .k8s-rail { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 68px; max-height: calc(100vh - 76px); overflow-y: auto; scrollbar-width: thin; }
+  html.topic-theme[data-topic='tools'] .k8s-rail .lk-side { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+  html.topic-theme[data-topic='tools'] #k8s-kinds { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--lk-line); }
+  html.topic-theme[data-topic='tools'] #k8s-kinds > div + div { margin-top: 10px; }
+  html.topic-theme[data-topic='tools'] #k8s-kinds button { width: 100%; padding: 4px 12px; }
+  html.topic-theme[data-topic='tools'].explorer-full .k8s-rail { top: 12px; max-height: calc(100vh - 24px); }
+}
+
+/* demo line, status */
+html.topic-theme[data-topic='tools'] #k8s-demo-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; margin-bottom: 8px; padding: 2px 0; border: 0; background: none; color: var(--lk-soft); font-size: 0.9375rem; }
+html.topic-theme[data-topic='tools'] #k8s-demo-banner .lk-help > summary { padding: 2px 0; }
+html.topic-theme[data-topic='tools'] #k8s-demo-banner .lk-help[open] { order: 3; flex-basis: 100%; }
+html.topic-theme[data-topic='tools'] #k8s-demo-leave { margin-left: auto; color: var(--lk-ink); text-underline-offset: 3px; }
+html.topic-theme[data-topic='tools'] #k8s-ctx { color: var(--lk-ink); font-weight: 600; }
+html.topic-theme[data-topic='tools'] #k8s-status { font-size: 0.75rem; }
+
+/* filter row, then where one is and what can be done with the selected row */
+html.topic-theme[data-topic='tools'] #k8s .lk-tools { margin-bottom: 8px; }
+html.topic-theme[data-topic='tools'] #k8s .k8s-filterbox { gap: 6px; }
+html.topic-theme[data-topic='tools'] #k8s .lk-tools label { gap: 7px; }
+html.topic-theme[data-topic='tools'] .k8s-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; min-height: 42px; margin-bottom: 8px; }
+html.topic-theme[data-topic='tools'] #k8s-crumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px; }
+html.topic-theme[data-topic='tools'] #k8s-crumbs b { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
+html.topic-theme[data-topic='tools'] #k8s-crumbs button { color: var(--t-blue); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+html.topic-theme[data-topic='tools'] #k8s-crumbs i { color: var(--t-gray); font-style: normal; }
+html.topic-theme[data-topic='tools'] :is(#k8s-crumbs .k8s-where, #k8s-count) { color: var(--lk-soft); font-size: 0.9375rem; }
+html.topic-theme[data-topic='tools'] #k8s-rowacts { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: auto; }
+html.topic-theme[data-topic='tools'] #k8s-rowacts > span { max-width: 15rem; margin-right: 6px; overflow: hidden; color: var(--lk-soft); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
+html.topic-theme[data-topic='tools'] #k8s-rowacts button.border { min-height: 32px; padding: 4px 10px; border-color: transparent; background: var(--lk-mark); font-size: 0.875rem; }
+html.topic-theme[data-topic='tools'] #k8s-rowacts button.border:hover { background: var(--lk-on); color: var(--lk-on-ink); }
+
+/* the board, the 3D and the flows are about the cluster, not about one kind */
+html.topic-theme[data-topic='tools'] #k8s-app:is([data-main='board'], [data-main='3d'], [data-main='flows']) :is(#k8s-crumbs, #k8s-rowacts) { display: none; }
+html.topic-theme[data-topic='tools'] #k8s-app:is([data-main='board'], [data-main='3d'], [data-main='flows']) .k8s-head { min-height: 0; margin: 0; }
+html.topic-theme[data-topic='tools'] #k8s-app:is([data-main='board'], [data-main='3d'], [data-main='flows']) #k8s-kinds button[aria-pressed='true'] { background: none; color: var(--lk-soft); font-weight: 400; }
+html.topic-theme[data-topic='tools'] #k8s-app:has(#k8s-detail:not([hidden])) .k8s-head { min-height: 0; margin: 0; }
+html.topic-theme[data-topic='tools'] #k8s-app:has(#k8s-detail:not([hidden])) #k8s-crumbs { display: none; }
+/* the demo has its own way out, above */
+html.topic-theme[data-topic='tools'] #k8s-demo-banner:not([hidden]) ~ .lk-status #k8s-disconnect { display: none; }
+
+html.topic-theme[data-topic='tools'] #k8s .k8s-filterbox .text-terminal-yellow { color: var(--lk-ink); }
+
+/* detail: YAML, describe, logs, shell */
+html.topic-theme[data-topic='tools'] #k8s-detail > div:first-child { gap: 6px; padding: 10px 12px; border-color: var(--lk-line); }
+html.topic-theme[data-topic='tools'] #k8s-dtitle { flex-basis: calc(100% - 7rem); color: var(--lk-ink); font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
+html.topic-theme[data-topic='tools'] #k8s-detail .k8s-key-hint { margin-left: 2px; font-family: var(--lk-mono); font-size: 0.75rem; }
+html.topic-theme[data-topic='tools'] #k8s-detail button[class*='red'] { color: var(--t-red); }
+html.topic-theme[data-topic='tools'] #k8s-dtools { gap: 8px 14px; font-size: 0.875rem; }
+html.topic-theme[data-topic='tools'] #k8s-dbody { padding: 14px 16px; border-radius: 0 0 11px 11px; background: var(--lk-deep); }
+html.topic-theme[data-topic='tools'] #k8s-term { padding: 12px 14px; border-radius: 0 0 11px 11px; background: var(--t-bg); }
+html.topic-theme[data-topic='tools'] #k8s-diff { background: var(--lk-deep); }
+html.topic-theme[data-topic='tools'] #k8s .d-add { color: var(--t-blue); background: color-mix(in srgb, var(--lk-main) 14%, transparent); }
+html.topic-theme[data-topic='tools'] #k8s .k8s-sec { color: var(--lk-ink); font-weight: 600; }
+
+/* network flows */
+html.topic-theme[data-topic='tools'] #k8s-flows .lk-flowbar { gap: 8px 14px; }
+html.topic-theme[data-topic='tools'] #k8s-flows .lk-flowbar input[data-filter] { width: 20rem; }
+html.topic-theme[data-topic='tools'] #k8s-flows [data-off] { padding: 20px 22px; }
+html.topic-theme[data-topic='tools'] #k8s-flows [data-verdict] { color: var(--lk-ink); }
+html.topic-theme[data-topic='tools'] #k8s-flows [data-verdict='retrans'] { color: var(--t-yellow); }
+html.topic-theme[data-topic='tools'] #k8s-flows :is([data-verdict='unreplied'], [data-verdict='dropped'], [data-verdict='denied']) { color: var(--t-red); }
+html.topic-theme[data-topic='tools'] #k8s-flows td:nth-child(-n + 3) { color: var(--lk-ink); }
+
+/* ── phones: one line of views, one of kinds, rows in two lines instead of a wide table ── */
+@media (max-width: 1023px) {
+  html.topic-theme[data-topic='tools'] #k8s .lk-tools { flex-wrap: nowrap; gap: 6px; }
+  html.topic-theme[data-topic='tools'] #k8s .k8s-goto { flex: 1 1 0; min-width: 0; }
+  html.topic-theme[data-topic='tools'] #k8s .k8s-filterbox { flex: 1.900 1 0; min-width: 0; position: static !important; }
+  html.topic-theme[data-topic='tools'] #k8s .k8s-filterbox > label { flex: 1; min-width: 0; }
+  html.topic-theme[data-topic='tools'] #k8s .lk-tools { position: relative; }
+  html.topic-theme[data-topic='tools'] #k8s .lk-tools input:not([data-tq]) { width: 100%; min-width: 0; }
+  html.topic-theme[data-topic='tools'] #k8s .lk-tools .absolute { width: 100%; }
+  html.topic-theme[data-topic='tools'] #k8s .k8s-goto input { flex: 1; }
+  html.topic-theme[data-topic='tools'] .k8s-rail .lk-side { margin-bottom: 4px; }
+  html.topic-theme[data-topic='tools'] #k8s-kinds { display: flex; gap: 4px; margin: 0 -16px 10px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
+  html.topic-theme[data-topic='tools'] #k8s-kinds > div { display: contents; }
+  html.topic-theme[data-topic='tools'] #k8s-kinds p { display: none; }
+  html.topic-theme[data-topic='tools'] #k8s-kinds button { flex: none; min-height: 40px; align-items: center; padding: 0 12px; }
+}
+@media (max-width: 767px) {
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) [data-status] { bottom: 44px; }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-side { scroll-snap-type: x proximity; }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-tools kbd { display: none; }
+  html.topic-theme[data-topic='tools'] :is(#k8s-keys, #ceph .lk-keys) { display: none; }
+  html.topic-theme[data-topic='tools'] #k8s .lk-status { gap: 8px 12px; }
+  html.topic-theme[data-topic='tools'] #k8s .lk-status label { flex: 1 1 60%; margin-left: 0; }
+  html.topic-theme[data-topic='tools'] #k8s .lk-status label select { flex: 1; min-width: 0; }
+  html.topic-theme[data-topic='tools'] #k8s-rowacts { margin: 0 -16px; padding: 0 16px 2px; overflow-x: auto; scrollbar-width: none; }
+  html.topic-theme[data-topic='tools'] #k8s-rowacts > span { display: none; }
+  html.topic-theme[data-topic='tools'] #k8s-rowacts button.border { flex: none; min-height: 40px; padding: 4px 13px; }
+  html.topic-theme[data-topic='tools'] #k8s-detail .k8s-key-hint { display: none; }
+  html.topic-theme[data-topic='tools'] #k8s-dtitle { flex-basis: 100%; order: -1; }
+
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows { display: block; white-space: normal; }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows :is(thead, tbody) { display: block; }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows thead tr { display: flex; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--lk-rule); }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows th { flex: none; padding: 11px 10px; border: 0; white-space: nowrap; }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 11px 14px; border-bottom: 1px solid var(--lk-line); }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows tbody td { order: 3; padding: 0; border: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows td:empty { display: none; }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows td[data-c]:not([data-state], [data-name], [data-c='Name'])::before { content: attr(data-c) ' '; color: var(--t-gray); }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows td:is([data-c='Name'], [data-name]) { order: 1; flex: 1 1 55%; font-size: 0.9375rem; }
+  html.topic-theme[data-topic='tools'] :is(#k8s, #ceph) .lk-rows td[data-state] { order: 2; }
+  html.topic-theme[data-topic='tools'] #k8s td.k8s-wrap { min-width: 100%; }
+  html.topic-theme[data-topic='tools'] #ceph .lk-rows td:is([data-c='Reweight'], [data-c='Weight'], [data-c='Addr'], [data-c='Var'], [data-c='Class'], [data-c='In']) { display: none; }
+  html.topic-theme[data-topic='tools'] .hb-head { gap: 14px; }
+  html.topic-theme[data-topic='tools'] .hb-issue > div:first-child { flex-wrap: wrap; gap: 10px; }
+  html.topic-theme[data-topic='tools'] .hb-issue > div:first-child > .flex-1 { flex-basis: 100%; order: 2; }
+  html.topic-theme[data-topic='tools'] .hb-issue > div:first-child > :last-child:not(:first-child, .flex-1) { order: 3; }
+}

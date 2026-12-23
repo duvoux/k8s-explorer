@@ -2,7 +2,7 @@
 // them to the Babylon.js scene (k8s3dScene.ts), which is only downloaded the first time this view opens.
 
 import { legendHint, legendItem, LegendFilter, shownText } from './legendFilter';
-import { isLite, whenSized, QUALITIES, savedQuality, saveQuality, type Quality } from './render3d';
+import { controlRoom, glow, PAL3D, isLite, whenSized, QUALITIES, savedQuality, saveQuality, type Quality } from './render3d';
 import { escapeHtml, getJson, K8sError, type Bridge } from './k8s';
 import { podReason, qty, type Lang } from './k8sHealth';
 import type { Cluster3DScene, Node3D, Pick3D, Pod3D, PodState, Svc3D, World } from './k8s3dScene';
@@ -11,7 +11,7 @@ type Obj = any;
 
 const L = {
   fr: {
-    render: 'Rendu', qualities: { auto: 'auto', high: 'complet', low: 'léger' }, why: { auto: 'auto', forced: 'choisi', touch: 'appareil tactile', narrow: 'fenêtre étroite' }, liteOn: 'rendu léger', liteOff: 'rendu complet',
+    engine: 'Moteur graphique', keys: 'Souris et clavier', render: 'Rendu', qualities: { auto: 'auto', high: 'complet', low: 'léger' }, why: { auto: 'auto', forced: 'choisi', touch: 'appareil tactile', narrow: 'fenêtre étroite' }, liteOn: 'rendu léger', liteOff: 'rendu complet',
     gOk: 'jauges cpu/mém : ok', gNone: (c: string) => `jauges cpu/mém : métriques absentes (${c}) → installer metrics-server sur ce cluster`,
     loading: 'chargement du moteur 3D…', noGl: 'WebGL indisponible dans ce navigateur : utilisez la sphère ou le tableau.', down: 'pont injoignable : est-il toujours lancé ?',
     services: 'services et trafic', home: 'recentrer', full: 'plein écran', open: 'ouvrir dans la liste →', waiting: 'non planifiés',
@@ -27,7 +27,7 @@ const L = {
     legendCpu: 'cpu', legendMem: 'mémoire', pick: 'Cliquez un pod, un nœud ou un service.',
   },
   en: {
-    render: 'Rendering', qualities: { auto: 'auto', high: 'full', low: 'light' }, why: { auto: 'auto', forced: 'chosen', touch: 'touch device', narrow: 'narrow window' }, liteOn: 'light rendering', liteOff: 'full rendering',
+    engine: 'Graphics engine', keys: 'Mouse and keyboard', render: 'Rendering', qualities: { auto: 'auto', high: 'full', low: 'light' }, why: { auto: 'auto', forced: 'chosen', touch: 'touch device', narrow: 'narrow window' }, liteOn: 'light rendering', liteOff: 'full rendering',
     gOk: 'cpu/mem gauges: ok', gNone: (c: string) => `cpu/mem gauges: no metrics (${c}) → install metrics-server on this cluster`,
     loading: 'loading the 3D engine…', noGl: 'WebGL is not available in this browser: use the sphere or the table.', down: 'bridge unreachable: is it still running?',
     services: 'services and traffic', home: 'recenter', full: 'full screen', open: 'open in the list →', waiting: 'unscheduled',
@@ -43,7 +43,7 @@ const L = {
     legendCpu: 'cpu', legendMem: 'memory', pick: 'Click a pod, a node or a service.',
   },
   es: {
-    render: 'Renderizado', qualities: { auto: 'auto', high: 'completo', low: 'ligero' }, why: { auto: 'auto', forced: 'elegido', touch: 'dispositivo táctil', narrow: 'ventana estrecha' }, liteOn: 'renderizado ligero', liteOff: 'renderizado completo',
+    engine: 'Motor gráfico', keys: 'Ratón y teclado', render: 'Renderizado', qualities: { auto: 'auto', high: 'completo', low: 'ligero' }, why: { auto: 'auto', forced: 'elegido', touch: 'dispositivo táctil', narrow: 'ventana estrecha' }, liteOn: 'renderizado ligero', liteOff: 'renderizado completo',
     gOk: 'medidores cpu/mem: ok', gNone: (c: string) => `medidores cpu/mem: sin métricas (${c}) → instalar metrics-server en este clúster`,
     loading: 'cargando el motor 3D…', noGl: 'WebGL no está disponible en este navegador: use la esfera o la tabla.', down: 'puente inaccesible: ¿sigue en marcha?',
     services: 'servicios y tráfico', home: 'recentrar', full: 'pantalla completa', open: 'abrir en la lista →', waiting: 'sin planificar',
@@ -60,7 +60,7 @@ const L = {
   },
 };
 
-export const POD_COLORS: Record<PodState, string> = { ok: '#2bff88', warn: '#ffd23f', bad: '#ff3b4e', pending: '#ff9f1c', done: '#6b7280', term: '#9ca3af' };
+export const POD_COLORS: Record<PodState, string> = { ok: PAL3D.ok, warn: PAL3D.warn, bad: PAL3D.bad, pending: PAL3D.pending, done: PAL3D.done, term: PAL3D.term };
 const BAD = new Set(['CrashLoopBackOff', 'ImagePullBackOff', 'ErrImagePull', 'OOMKilled', 'Error', 'CreateContainerConfigError', 'CreateContainerError', 'InvalidImageName', 'RunContainerError', 'Evicted', 'Failed', 'ContainerStatusUnknown']);
 const field = 'bg-black/40 border border-terminal-green/40 rounded px-1 py-0.5 text-terminal-white text-xs';
 const btn = 'border border-terminal-green/40 text-terminal-green hover:bg-terminal-green/10 rounded px-2 py-0.5 text-xs';
@@ -144,8 +144,8 @@ export class Cluster3DView {
           <div data-tip class="pointer-events-none absolute z-10 max-w-xs bg-gray-900/95 border border-terminal-green/30 rounded px-2 py-1 text-xs text-terminal-white whitespace-pre-line" hidden></div>
           <p data-status class="absolute left-2 bottom-2 right-2 text-xs text-terminal-dim"></p>
           <div class="absolute right-2 top-2 flex gap-1">
-            <button data-act="home" type="button" class="${btn} bg-black/60">⌂ ${T.home}</button>
-            <button data-act="full" type="button" class="${btn} bg-black/60">⛶ ${T.full}</button>
+            <button data-act="home" type="button" class="${btn} bg-black/60"><span class="lk-skip">⌂ </span><span class="lk-cap">${T.home}</span></button>
+            <button data-act="full" type="button" class="${btn} bg-black/60"><span class="lk-skip">⛶ </span><span class="lk-cap">${T.full}</span></button>
           </div>
         </div>
         <aside class="space-y-3 text-xs">
@@ -154,15 +154,16 @@ export class Cluster3DView {
           <label class="flex items-center justify-between gap-2 text-terminal-dim">${T.measure}<select data-pref="measure" class="${field}">${MEASURES.map((g) => `<option value="${g}">${T.measures[g]}</option>`).join('')}</select></label>
           <label class="flex items-center gap-2 text-terminal-white"><input data-svc type="checkbox" checked /> ${T.services}</label>
           <ul class="space-y-0.5 text-terminal-white">
-            ${(Object.keys(POD_COLORS) as PodState[]).map((s) => legendItem(s, `<span class="inline-block w-2.5 h-3.5 rounded-full" style="background:${POD_COLORS[s]};box-shadow:0 0 6px ${POD_COLORS[s]}"></span>`, T.states[s])).join('')}
+            ${(Object.keys(POD_COLORS) as PodState[]).map((s) => legendItem(s, `<span class="inline-block w-2.5 h-3.5 rounded-full" style="background:${POD_COLORS[s]}${glow(POD_COLORS[s])}"></span>`, T.states[s])).join('')}
             ${legendHint(o.lang)}
-            <li class="flex items-center gap-2"><span class="inline-block w-1.5 h-3.5" style="background:#36e7ff"></span>${T.legendCpu}
-              <span class="inline-block w-1.5 h-3.5 ml-2" style="background:#c77dff"></span>${T.legendMem}</li>
+            <li class="flex items-center gap-2"><span class="inline-block w-1.5 h-3.5" style="background:${PAL3D.cpu}"></span>${T.legendCpu}
+              <span class="inline-block w-1.5 h-3.5 ml-2" style="background:${PAL3D.mem}"></span>${T.legendMem}</li>
           </ul>
-          <p class="text-terminal-dim">${T.help}</p>
+          <p class="lk-skip text-terminal-dim">${T.help}</p>
           <label class="flex items-center justify-between gap-2 text-terminal-dim">${T.render}<select data-quality class="${field}">${QUALITIES.map((q) => `<option value="${q}">${T.qualities[q]}</option>`).join('')}</select></label>
-          <p data-diag class="text-terminal-dim break-words"></p>
-          <div data-info class="border border-terminal-green/20 rounded p-2 text-terminal-white whitespace-pre-wrap">${T.pick}</div>
+          ${controlRoom() ? `<details class="lk-help"><summary>${T.engine}</summary>` : ''}<p data-diag class="text-terminal-dim break-words"></p>${controlRoom() ? '</details>' : ''}
+          <div data-info class="lk-info border border-terminal-green/20 rounded p-2 text-terminal-white whitespace-pre-wrap">${T.pick}</div>
+          <details class="lk-only lk-help"><summary>${T.keys}</summary><p>${T.help}</p></details>
         </aside>
       </div>`;
     const q = <E extends HTMLElement>(s: string) => el.querySelector(s) as E;

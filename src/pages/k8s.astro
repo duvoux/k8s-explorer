@@ -1,6 +1,8 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import K8sExplorer from '../components/K8sExplorer.astro';
+import ToolIntro from '../components/ToolIntro.astro';
+import ToolMap from '../components/ToolMap.astro';
 ---
 
 <Layout lang="fr" title="Kubernetes local" description="Votre cluster Kubernetes, à la manière de k9s ">
@@ -12,8 +14,13 @@ import K8sExplorer from '../components/K8sExplorer.astro';
           <a href="/es/k8s" class="text-xs border border-terminal-yellow/50 text-terminal-yellow hover:bg-terminal-yellow/10 px-3 py-1 rounded">Español</a>
       </div>
     </div>
-    <h1 class="text-3xl text-terminal-green font-bold mb-2">⎈ Kubernetes local</h1>
-    <p class="text-terminal-dim text-sm mb-6">Votre cluster Kubernetes, à la manière de k9s : listes en direct de toutes les ressources (CRD comprises), YAML, describe avec événements, logs en continu, tableau de santé, vue 3D et flux réseau (avec --flows). En lecture seule par défaut (édition, scale, restart et suppression avec --write), via un petit pont local : votre navigateur parle directement à votre cluster.</p>
+    <ToolIntro lang="fr" mark="⎈" title="Kubernetes local" lead="Le cluster de votre machine, en direct : ressources, journaux, flux réseau et diagnostic. En lecture seule tant que vous n’en décidez pas autrement."
+      text={`Votre cluster Kubernetes, à la manière de k9s : listes en direct de toutes les ressources (CRD comprises), YAML, describe avec événements, logs en continu, tableau de santé, vue 3D et flux réseau (avec --flows). En lecture seule par défaut (édition, scale, restart et suppression avec --write), via un petit pont local : votre navigateur parle directement à votre cluster.`} />
+    <ToolMap label="Le chemin d’une commande dans le cluster de démonstration : le panier n’atteint plus Redis" links={[['ing', 'web', 'lit'], ['web', 'cart', 'lit'], ['web', 'cat'], ['cart', 'redis'], ['cat', 'redis', 'lit']]} nodes={{
+      ing: { at: [0, 0], name: 'frontend', text: 'Ingress' }, web: { at: [0, 1.5], name: 'frontend', text: '4 pods', state: 'on' },
+      cart: { at: [1, 0.5], name: 'cart', text: 'bloqué par une règle', state: 'bad' }, cat: { at: [1, 2], name: 'catalog', text: '3 pods' },
+      redis: { at: [2, 1.25], name: 'redis', text: 'StatefulSet' },
+    }} />
     <K8sExplorer lang="fr" />
   </main>
 </Layout>

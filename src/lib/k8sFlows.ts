@@ -8,7 +8,7 @@ import { escapeHtml, getJson, K8sError, send, toYaml, type Bridge, type BridgeIn
 import type { Lang } from './k8sHealth';
 import { podState } from './k8s3d';
 import { legendHint, legendItem, LegendFilter } from './legendFilter';
-import { isLite, whenSized, savedQuality } from './render3d';
+import { controlRoom, glow, PAL3D, isLite, whenSized, savedQuality } from './render3d';
 import type { Cluster3DScene, Flow3D, FlowVerdict, Node3D, Pick3D, Pod3D, Svc3D } from './k8s3dScene';
 import {
   aggregate, detectCni, endLabel, fetchFlows, fmtBytes, isPrivate, PolicyEngine, Resolver, selects,
@@ -49,7 +49,7 @@ const L = {
     noFlow: 'aucun flux dans cette fenêtre', pick: 'Cliquez un flux dans la table, ou un pod, un service, un nœud dans la scène.',
     focus: 'filtre :', clear: 'effacer', open: 'ouvrir dans la liste →',
     whois: { btn: 'whois', loading: 'whois en cours…', owner: 'propriétaire', net: 'réseau', range: 'plage', country: 'pays', abuse: 'abus', rdns: 'DNS inverse', reg: 'enregistré', changed: 'modifié', contacts: 'contacts', source: 'source', old: 'pont trop ancien : mettez à jour k8s-bridge.py pour le whois' },
-    cni: 'CNI', netpol: 'NetworkPolicy', bandwidth: 'limite de débit (annotations)',
+    more: 'En savoir plus', cni: 'CNI', netpol: 'NetworkPolicy', bandwidth: 'limite de débit (annotations)',
     np: { yes: 'appliquées', no: 'NON appliquées', unknown: 'inconnu' } as Record<string, string>,
     bw: { yes: 'oui (plugin bandwidth)', egress: 'sortie seulement (bandwidth manager de Cilium)', no: 'non (pas de plugin bandwidth)', unknown: 'inconnu (plugin CNI bandwidth requis)' } as Record<string, string>,
     cniNote: 'Une NetworkPolicy n’a d’effet que si le CNI l’applique : Calico, Cilium, Antrea, kindnet récent (kube-network-policies)… mais pas Flannel seul ni l’ancien kindnet. La limite de débit (kubernetes.io/ingress-bandwidth, egress-bandwidth) exige le plugin CNI bandwidth (Calico l’a, kindnet non).',
@@ -119,7 +119,7 @@ const L = {
     noFlow: 'no flow in this window', pick: 'Click a flow in the table, or a pod, a service, a node in the scene.',
     focus: 'filter:', clear: 'clear', open: 'open in the list →',
     whois: { btn: 'whois', loading: 'looking up…', owner: 'owner', net: 'network', range: 'range', country: 'country', abuse: 'abuse', rdns: 'reverse DNS', reg: 'registered', changed: 'changed', contacts: 'contacts', source: 'source', old: 'bridge too old: update k8s-bridge.py for whois' },
-    cni: 'CNI', netpol: 'NetworkPolicy', bandwidth: 'bandwidth limit (annotations)',
+    more: 'Learn more', cni: 'CNI', netpol: 'NetworkPolicy', bandwidth: 'bandwidth limit (annotations)',
     np: { yes: 'enforced', no: 'NOT enforced', unknown: 'unknown' } as Record<string, string>,
     bw: { yes: 'yes (bandwidth plugin)', egress: 'egress only (Cilium bandwidth manager)', no: 'no (no bandwidth plugin)', unknown: 'unknown (needs the bandwidth CNI plugin)' } as Record<string, string>,
     cniNote: 'A NetworkPolicy only works if the CNI enforces it: Calico, Cilium, Antrea, recent kindnet (kube-network-policies)… but not Flannel alone nor older kindnet. The bandwidth limit (kubernetes.io/ingress-bandwidth, egress-bandwidth) needs the bandwidth CNI plugin (Calico has it, kindnet does not).',
@@ -189,7 +189,7 @@ const L = {
     noFlow: 'ningún flujo en esta ventana', pick: 'Haga clic en un flujo de la tabla, o en un pod, un servicio o un nodo de la escena.',
     focus: 'filtro:', clear: 'borrar', open: 'abrir en la lista →',
     whois: { btn: 'whois', loading: 'consultando…', owner: 'titular', net: 'red', range: 'rango', country: 'país', abuse: 'abusos', rdns: 'DNS inverso', reg: 'registrado', changed: 'modificado', contacts: 'contactos', source: 'fuente', old: 'puente demasiado antiguo: actualice k8s-bridge.py para el whois' },
-    cni: 'CNI', netpol: 'NetworkPolicy', bandwidth: 'límite de caudal (anotaciones)',
+    more: 'Más información', cni: 'CNI', netpol: 'NetworkPolicy', bandwidth: 'límite de caudal (anotaciones)',
     np: { yes: 'aplicadas', no: 'NO aplicadas', unknown: 'desconocido' } as Record<string, string>,
     bw: { yes: 'sí (plugin bandwidth)', egress: 'solo salida (bandwidth manager de Cilium)', no: 'no (sin plugin bandwidth)', unknown: 'desconocido (requiere el plugin CNI bandwidth)' } as Record<string, string>,
     cniNote: 'Una NetworkPolicy solo tiene efecto si el CNI la aplica: Calico, Cilium, Antrea, kindnet reciente (kube-network-policies)… pero no Flannel solo ni el kindnet antiguo. El límite de caudal (kubernetes.io/ingress-bandwidth, egress-bandwidth) requiere el plugin CNI bandwidth (Calico lo tiene, kindnet no).',
@@ -235,7 +235,7 @@ const L = {
   },
 };
 
-const COLORS: Record<FlowVerdict, string> = { ok: '#36e7ff', retrans: '#ffd23f', unreplied: '#ff9f1c', dropped: '#ff3b4e', denied: '#ff3bd5' };
+const COLORS: Record<FlowVerdict, string> = { ok: PAL3D.link, retrans: PAL3D.warn, unreplied: PAL3D.pending, dropped: PAL3D.bad, denied: PAL3D.denied };
 const SEVERITY: Record<FlowVerdict, number> = { denied: 0, dropped: 1, unreplied: 2, retrans: 3, ok: 4 };
 const WINDOWS: Record<string, number> = { '1m': 60e3, '5m': 300e3, '15m': 900e3 };
 const MAX_3D = 300;
@@ -332,11 +332,12 @@ export class FlowsView {
         <h3 class="text-terminal-green font-bold text-sm">${T.offTitle}</h3>
         <p>${T.offIntro}</p>
         <ul class="space-y-1">${T.cmds.map(([c, d]) => `<li><code class="bg-black/40 border border-terminal-green/20 rounded px-1 text-terminal-cyan">python3 k8s-bridge.py ${c}</code> <span class="text-terminal-dim">${d}</span></li>`).join('')}</ul>
-        <p class="text-terminal-dim">🔒 ${T.agentNote}</p>
-        <p class="text-terminal-dim">${T.cniNote}</p>
+        <p class="lk-skip text-terminal-dim">🔒 ${T.agentNote}</p>
+        <p class="lk-skip text-terminal-dim">${T.cniNote}</p>
+        <details class="lk-only lk-help"><summary>${T.more}</summary><p>${T.agentNote}</p><p>${T.cniNote}</p></details>
       </section>
       <section data-on hidden>
-        <div class="flex flex-wrap items-center gap-2 mb-2 text-xs">
+        <div class="lk-flowbar flex flex-wrap items-center gap-2 mb-2 text-xs">
           <span data-src class="text-terminal-cyan"></span>
           <select data-source class="${field}" hidden><option value="observed">${T.srcObs}</option><option value="allowed">${T.srcAllowed}</option></select>
           <label data-winl class="flex items-center gap-1 text-terminal-dim">${T.window}<select data-win class="${field}">${Object.keys(WINDOWS).map((w) => `<option value="${w}">${T.windows[w]}</option>`).join('')}</select></label>
@@ -353,20 +354,20 @@ export class FlowsView {
             <div data-tip class="pointer-events-none absolute z-10 max-w-xs bg-gray-900/95 border border-terminal-green/30 rounded px-2 py-1 text-xs text-terminal-white whitespace-pre-line" hidden></div>
             <p data-status class="absolute left-2 bottom-2 right-2 text-xs text-terminal-dim"></p>
             <div class="absolute right-2 top-2 flex gap-1">
-              <button data-act="home" type="button" class="${btn} bg-black/60">⌂ ${T.home}</button>
-              <button data-act="full" type="button" class="${btn} bg-black/60">⛶ ${T.full}</button>
+              <button data-act="home" type="button" class="${btn} bg-black/60"><span class="lk-skip">⌂ </span><span class="lk-cap">${T.home}</span></button>
+              <button data-act="full" type="button" class="${btn} bg-black/60"><span class="lk-skip">⛶ </span><span class="lk-cap">${T.full}</span></button>
             </div>
           </div>
           <aside class="space-y-2 text-xs">
-            <ul data-vlegend class="space-y-0.5 text-terminal-white">${(Object.keys(COLORS) as FlowVerdict[]).map((v) => legendItem(v, `<span class="inline-block w-3 h-1.5 rounded" style="background:${COLORS[v]};box-shadow:0 0 6px ${COLORS[v]}"></span>`, T.verdicts[v])).join('')}${legendHint(o.lang)}
-              <li class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rotate-45" style="background:#ffb627"></span>ext</li></ul>
-            <div data-cni class="border border-terminal-green/20 rounded p-2 text-terminal-white whitespace-pre-wrap"></div>
-            <div data-info class="border border-terminal-green/20 rounded p-2 text-terminal-white whitespace-pre-wrap max-h-[38vh] overflow-auto">${T.pick}</div>
-            <div data-mine class="border border-terminal-green/20 rounded p-2 text-terminal-white"></div>
+            <ul data-vlegend class="space-y-0.5 text-terminal-white">${(Object.keys(COLORS) as FlowVerdict[]).map((v) => legendItem(v, `<span class="inline-block w-3 h-1.5 rounded" style="background:${COLORS[v]}${glow(COLORS[v])}"></span>`, T.verdicts[v])).join('')}${legendHint(o.lang)}
+              <li class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rotate-45" style="background:${PAL3D.ext}"></span>ext</li></ul>
+            <div data-cni class="lk-info border border-terminal-green/20 rounded p-2 text-terminal-white whitespace-pre-wrap"></div>
+            <div data-info class="lk-info border border-terminal-green/20 rounded p-2 text-terminal-white whitespace-pre-wrap max-h-[38vh] overflow-auto">${T.pick}</div>
+            <div data-mine class="lk-info border border-terminal-green/20 rounded p-2 text-terminal-white"></div>
           </aside>
         </div>
         <div class="border border-terminal-green/30 rounded overflow-auto mt-3" style="max-height: 42vh">
-          <table class="w-full text-left text-xs whitespace-nowrap">
+          <table class="lk-rows w-full text-left text-xs whitespace-nowrap">
             <thead data-thead class="sticky top-0 bg-terminal-bg text-terminal-yellow"></thead>
             <tbody data-tbody></tbody>
           </table>
@@ -686,12 +687,14 @@ export class FlowsView {
     const T = this.T, c = this.cni;
     if (!c) return;
     const isKind = this.objs?.nodes.some((n) => String(n.spec?.providerID ?? '').startsWith('kind://'));
+    const notes = [`${T.modeNote[this.isStatic() ? 'static' : this.mode] ?? ''}${this.mode === 'ebpf' && isKind ? ` ${T.kindKernel}` : ''}`, T.cniNote].filter(Boolean);
+    const opened = this.q('[data-cni]').querySelector('details')?.open;
     this.q('[data-cni]').innerHTML = [
       `<b class="text-terminal-yellow">${T.cni}</b> ${escapeHtml(c.name)}`,
       `${T.netpol} : <span class="${c.netpol === 'yes' ? 'text-terminal-green' : c.netpol === 'no' ? 'text-terminal-red' : 'text-terminal-yellow'}">${T.np[c.netpol]}</span>`,
       `${T.bandwidth} : <span class="${c.bandwidth === 'yes' ? 'text-terminal-green' : c.bandwidth === 'no' ? 'text-terminal-red' : 'text-terminal-yellow'}">${T.bw[c.bandwidth]}</span>`,
-      `<span class="text-terminal-dim">${escapeHtml(T.modeNote[this.isStatic() ? 'static' : this.mode] ?? '')}${this.mode === 'ebpf' && isKind ? ` ${escapeHtml(T.kindKernel)}` : ''}</span>`,
-      `<span class="text-terminal-dim">${escapeHtml(T.cniNote)}</span>`,
+      ...(controlRoom() ? [`<details class="lk-help"${opened ? ' open' : ''}><summary>${T.more}</summary>${notes.map((n) => `<p>${escapeHtml(n)}</p>`).join('')}</details>`]
+        : notes.map((n) => `<span class="text-terminal-dim">${escapeHtml(n)}</span>`)),
     ].join('\n');
   }
 
@@ -740,8 +743,8 @@ export class FlowsView {
       .slice(0, 1000);
     this.q('[data-tbody]').innerHTML = rows.length ? rows.map(({ f }) => `<tr data-key="${escapeHtml(f.key)}" class="${f.key === this.selKey ? 'sel' : ''}">${cols.map((c) => {
       const x = this.cell(f, c);
-      const style = c === 'verdict' ? ` style="color:${COLORS[f.verdict]}"` : '';
-      return `<td class="${x.cls ?? ''}"${style}${x.title ? ` title="${escapeHtml(x.title)}"` : ''}>${escapeHtml(x.text)}</td>`;
+      const style = c === 'verdict' ? (controlRoom() ? ` data-verdict="${f.verdict}"` : ` style="color:${COLORS[f.verdict]}"`) : '';
+      return `<td data-c="${escapeHtml(T.cols[c])}" class="${x.cls ?? ''}"${style}${x.title ? ` title="${escapeHtml(x.title)}"` : ''}>${escapeHtml(x.text)}</td>`;
     }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="text-terminal-dim">${T.noFlow}</td></tr>`;
     this.q('[data-count]').textContent = this.isStatic() ? `${this.shown.length} ${T.staticCount}${this.shown.length > MAX_3D ? ` (${MAX_3D} 3D)` : ''}`
       : T.count(this.shown.length, Math.min(this.shown.length, MAX_3D));
@@ -837,7 +840,7 @@ export class FlowsView {
     };
     const refused = f.policy && (f.policy.ingress === 'deny' || f.policy.egress === 'deny');
     const lines = [
-      `<b style="color:${COLORS[f.verdict]}">${escapeHtml(T.verdicts[f.verdict])}</b>`,
+      `<b ${controlRoom() ? `data-verdict="${f.verdict}"` : `style="color:${COLORS[f.verdict]}"`}>${escapeHtml(T.verdicts[f.verdict])}</b>`,
       escapeHtml(`${endLabel(f.client)} → ${f.svc ? `${endLabel(f.svc)} → ` : ''}${endLabel(f.server)}`),
       [f.client, f.server].some(isPublic) ? `<span class="flex flex-wrap gap-1">${[f.client, f.server].filter(isPublic).map((x) => this.whoisBtn(x.ip)).join('')}</span><div data-whois></div>` : '',
       escapeHtml(`${f.port}${f.serverPort !== f.port ? `→${f.serverPort}` : ''}/${f.proto} · ${D.nodes} ${[...f.nodes].join(', ')}`),
@@ -858,7 +861,7 @@ export class FlowsView {
   }
 
   private whoisBtn(ip: string) {
-    return `<button type="button" data-act="whois" data-arg="${escapeHtml(ip)}" class="${btn}">🔎 ${this.T.whois.btn} ${escapeHtml(ip)}</button>`;
+    return `<button type="button" data-act="whois" data-arg="${escapeHtml(ip)}" class="${btn}"><span class="lk-skip">🔎 </span>${this.T.whois.btn} ${escapeHtml(ip)}</button>`;
   }
 
   /** Who owns a public address: the bridge asks RDAP (the registries' whois) and the reverse DNS */

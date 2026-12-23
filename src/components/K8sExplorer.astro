@@ -5,6 +5,10 @@ interface Props {
   lang: 'fr' | 'en' | 'es';
 }
 const { lang } = Astro.props;
+import ToolIcon from './ToolIcon.astro';
+import '../styles/look.css';
+import '../styles/look-tools.css';
+import '../styles/tools-k8s.css';
 // Content hash in the download link: browsers that cached an older bridge fetch the current one.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -12,6 +16,9 @@ const bridgeHash = createHash('sha256').update(readFileSync('public/k8s/k8s-brid
 
 const S = {
   fr: {
+    options: 'Options du pont', secTitle: 'Sécurité, navigateurs et app de bureau', secShort: 'Rien ne passe par duvoux.net : votre navigateur parle directement au pont, sur votre machine, en lecture seule par défaut.',
+    demoLine: 'Démonstration : un cluster fictif, simulé dans votre navigateur. Rien n’est conservé.', demoFindT: 'Que chercher ?', list: 'ressources', sphere: 'sphère', goto: 'aller à une ressource', gotoShort: 'Aller à…', filter: 'filtrer', labels: 'labels', ns: 'Namespace', back: 'Retour',
+    v: { why: 'diagnostic', yaml: 'YAML', describe: 'describe', logs: 'logs', shell: 'shell', edit: 'modifier', scale: 'réplicas', restart: 'redémarrer', delete: 'supprimer' }, kinds: 'types de ressources', views: 'vues',
     connectTitle: 'Connexion à votre cluster',
     step1: 'Téléchargez le pont local', step1b: '(Python 3 et kubectl requis, aucune dépendance) :',
     step2: 'Lancez-le dans un terminal :', step2b: 'autre contexte :', step2c: 'shell dans les pods :', step2d: 'modifications (édition, scale, restart, suppression) :',
@@ -29,6 +36,9 @@ const S = {
     disconnect: 'Déconnecter', board: 'santé', flows: 'flux', step2e: 'flux réseau :', step2f: 'plusieurs clusters :',
   },
   en: {
+    options: 'Bridge options', secTitle: 'Security, browsers and desktop app', secShort: 'Nothing goes through duvoux.net: your browser talks straight to the bridge, on your machine, read-only by default.',
+    demoLine: 'Demo: a made-up cluster, simulated in your browser. Nothing is kept.', demoFindT: 'What to look for?', list: 'resources', sphere: 'sphere', goto: 'go to a resource', gotoShort: 'Go to…', filter: 'filter', labels: 'labels', ns: 'Namespace', back: 'Back',
+    v: { why: 'diagnosis', yaml: 'YAML', describe: 'describe', logs: 'logs', shell: 'shell', edit: 'edit', scale: 'replicas', restart: 'restart', delete: 'delete' }, kinds: 'resource types', views: 'views',
     connectTitle: 'Connect to your cluster',
     step1: 'Download the local bridge', step1b: '(needs Python 3 and kubectl, no dependency):',
     step2: 'Run it in a terminal:', step2b: 'other context:', step2c: 'shell in pods:', step2d: 'changes (edit, scale, restart, delete):',
@@ -46,6 +56,9 @@ const S = {
     disconnect: 'Disconnect', board: 'health', flows: 'flows', step2e: 'network flows:', step2f: 'several clusters:',
   },
   es: {
+    options: 'Opciones del puente', secTitle: 'Seguridad, navegadores y app de escritorio', secShort: 'Nada pasa por duvoux.net: su navegador habla directamente con el puente, en su máquina, en solo lectura por defecto.',
+    demoLine: 'Demostración: un clúster ficticio, simulado en su navegador. No se guarda nada.', demoFindT: '¿Qué buscar?', list: 'recursos', sphere: 'esfera', goto: 'ir a un recurso', gotoShort: 'Ir a…', filter: 'filtrar', labels: 'labels', ns: 'Namespace', back: 'Volver',
+    v: { why: 'diagnóstico', yaml: 'YAML', describe: 'describe', logs: 'logs', shell: 'shell', edit: 'editar', scale: 'réplicas', restart: 'reiniciar', delete: 'borrar' }, kinds: 'tipos de recursos', views: 'vistas',
     connectTitle: 'Conexión a su clúster',
     step1: 'Descargue el puente local', step1b: '(requiere Python 3 y kubectl, sin dependencias):',
     step2: 'Ejecútelo en un terminal:', step2b: 'otro contexto:', step2c: 'shell en los pods:', step2d: 'cambios (edición, scale, restart, borrado):',
@@ -70,13 +83,16 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
 ---
 
 <div id="k8s" data-lang={lang} class="font-mono text-sm">
-  <section id="k8s-connect" class="border border-terminal-green/30 rounded p-4 mb-6" hidden>
+  <section id="k8s-connect" class="lk-connect border border-terminal-green/30 rounded p-4 mb-6" hidden>
     <h2 class="text-lg text-terminal-green font-bold mb-3">{S.connectTitle}</h2>
     <p id="k8s-connect-error" class="text-terminal-red mb-3" hidden></p>
-    <p class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><a id="k8s-demo" href="#demo" class={`${btn} border-terminal-yellow/60 text-terminal-yellow`}>{S.demoTry}</a> <span class="text-terminal-dim text-xs">{S.demoNote}</span></p>
+    <p class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><a id="k8s-demo" href="#demo" class={`${btn} lk-primary border-terminal-yellow/60 text-terminal-yellow`}><span class="lk-skip">{S.demoTry}</span><span class="lk-only lk-cap">{S.demoTry.replace('▶ ', '')}</span></a> <span class="text-terminal-dim text-xs">{S.demoNote}</span></p>
     <ol class="list-decimal ml-5 space-y-3 text-terminal-white">
       <li>{S.step1} <a href={`/k8s/k8s-bridge.py?v=${bridgeHash}`} download="k8s-bridge.py" class="text-terminal-cyan underline">k8s-bridge.py</a> {S.step1b}</li>
-      <li>{S.step2} <code class={code}>python3 k8s-bridge.py</code> <span class="text-terminal-dim">· {S.step2b} <code class={code}>python3 k8s-bridge.py --context kind-dev</code> · {S.step2c} <code class={code}>--exec</code> · {S.step2d} <code class={code}>--write</code> · {S.step2e} <code class={code}>--flows</code> · {S.step2f} <code class={code}>--kubeconfig ~/.kube/kind.yaml --kubeconfig ~/.kube/clusters/</code></span></li>
+      <li>{S.step2} <code class={code}>python3 k8s-bridge.py</code> <span class="lk-skip text-terminal-dim">· {S.step2b} <code class={code}>python3 k8s-bridge.py --context kind-dev</code> · {S.step2c} <code class={code}>--exec</code> · {S.step2d} <code class={code}>--write</code> · {S.step2e} <code class={code}>--flows</code> · {S.step2f} <code class={code}>--kubeconfig ~/.kube/kind.yaml --kubeconfig ~/.kube/clusters/</code></span>
+        <details class="lk-only lk-help"><summary>{S.options}</summary><dl>
+          {[[S.step2b, '--context kind-dev'], [S.step2c, '--exec'], [S.step2d, '--write'], [S.step2e, '--flows'], [S.step2f, '--kubeconfig ~/.kube/kind.yaml --kubeconfig ~/.kube/clusters/']].map(([name, flag]) => <div><dt class="lk-cap">{name.replace(/\s*:$/, '')}</dt><dd><code class={code}>{flag}</code></dd></div>)}
+        </dl></details></li>
       <li>{S.step3}</li>
     </ol>
     <form id="k8s-form" class="flex flex-wrap items-end gap-3 mt-4">
@@ -84,46 +100,70 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
       <label class="flex flex-col gap-1 text-terminal-dim grow">{S.token}<input id="k8s-token" class={field} type="password" autocomplete="off" spellcheck="false" /></label>
       <button class={btn} type="submit">{S.connect}</button>
     </form>
+    <div class="lk-skip">
     <p class="text-terminal-dim text-xs mt-4">🔒 {S.security} <a href={lang === 'fr' ? '/k8s/securite' : `/${lang}/k8s/securite`} class="text-terminal-cyan underline">{S.secMore}</a></p>
     <p class="text-terminal-dim text-xs mt-1">{S.browser}</p>
     <p class="text-terminal-dim text-xs mt-1">🖥 {S.app} <a href="https://github.com/duvoux/k8s-explorer/releases/latest" class="text-terminal-cyan underline">{S.appLink}</a></p>
+    </div>
+    <p class="lk-only lk-note">{S.secShort}</p>
+    <details class="lk-only lk-help"><summary>{S.secTitle}</summary>
+    <p class="text-terminal-dim">{S.security} <a href={lang === 'fr' ? '/k8s/securite' : `/${lang}/k8s/securite`} class="text-terminal-cyan underline">{S.secMore}</a></p>
+    <p class="text-terminal-dim">{S.browser}</p>
+    <p class="text-terminal-dim">{S.app} <a href="https://github.com/duvoux/k8s-explorer/releases/latest" class="text-terminal-cyan underline">{S.appLink}</a></p>
+    </details>
   </section>
 
-  <section id="k8s-app" hidden>
+  <section id="k8s-app" class="lk-app" hidden>
     <div id="k8s-demo-banner" class="border border-terminal-yellow/60 rounded px-3 py-1.5 mb-2 text-xs text-terminal-yellow" hidden>
-      <strong>{S.demoBanner}</strong> <span class="text-terminal-dim">{S.demoFind}</span>
-      <a id="k8s-demo-leave" href="#" class="underline ml-1">{S.demoLeave}</a>
+      <strong class="lk-skip">{S.demoBanner}</strong> <span class="lk-skip text-terminal-dim">{S.demoFind}</span>
+      <span class="lk-only">{S.demoLine}</span> <details class="lk-only lk-help"><summary>{S.demoFindT}</summary><p>{S.demoFind}</p></details>
+      <a id="k8s-demo-leave" href="#" class="underline ml-1"><span class="lk-skip">{S.demoLeave}</span><span class="lk-only lk-cap">{S.demoLeave}</span></a>
     </div>
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border border-terminal-green/30 rounded px-3 py-2 mb-2">
-      <span id="k8s-status" class="text-terminal-green">●</span>
+    <div class="lk-status flex flex-wrap items-center gap-x-4 gap-y-2 border border-terminal-green/30 rounded px-3 py-2 mb-2">
+      <span id="k8s-status" class="s-ok text-terminal-green">●</span>
       <span id="k8s-ctx" class="text-terminal-cyan"></span>
       <select id="k8s-ctxsel" class={`${field} text-terminal-cyan max-w-xs`} aria-label="context" hidden></select>
       <span id="k8s-ver" class="text-terminal-dim"></span>
       <span id="k8s-mode" class="text-terminal-yellow text-xs"></span>
-      <label class="flex items-center gap-2 text-terminal-dim ml-auto">ns
+      <label class="flex items-center gap-2 text-terminal-dim ml-auto"><span class="lk-skip">ns</span><span class="lk-only">{S.ns}</span>
         <select id="k8s-ns" class={field}></select>
       </label>
       <button id="k8s-disconnect" class={btn} type="button">{S.disconnect}</button>
     </div>
-    <div class="flex flex-wrap items-center gap-2 mb-2">
-      <label class="flex items-center gap-1 text-terminal-yellow">:
-        <input id="k8s-cmd" class={`${field} w-64`} list="k8s-res" placeholder="pods, deploy, svc, ns… -n kube-system" autocomplete="off" spellcheck="false" />
+    <div class="lk-cols flex flex-wrap items-center gap-2 mb-2">
+      <div class="k8s-rail lk-only">
+        <nav id="k8s-views" class="lk-side" aria-label={S.views}>
+          <button data-go="table" class={btn} type="button"><ToolIcon name="list" /><span class="lk-cap">{S.list}</span></button>
+          <button data-go="board" class={btn} type="button" title="h"><ToolIcon name="health" /><span class="lk-cap">{S.board}</span></button>
+          <button data-go="flows" class={btn} type="button" title="f"><ToolIcon name="reach" /><span class="lk-cap">{S.flows}</span></button>
+          <button data-go="3d" class={btn} type="button" title="3"><ToolIcon name="cube" /><span class="lk-cap">3D</span></button>
+          <button data-go="sphere" class={btn} type="button" title="v"><ToolIcon name="sphere" /><span class="lk-cap">{S.sphere}</span></button>
+        </nav>
+        <nav id="k8s-kinds" aria-label={S.kinds}></nav>
+      </div>
+      <div class="lk-tools contents">
+      <label class="k8s-goto flex items-center gap-1 text-terminal-yellow"><span class="lk-skip">:</span><kbd class="lk-only">:</kbd>
+        <input id="k8s-cmd" class={`${field} w-64`} aria-label={S.goto} list="k8s-res" placeholder="pods, deploy, svc, ns… -n kube-system" data-ph={S.gotoShort} autocomplete="off" spellcheck="false" />
       </label>
       <datalist id="k8s-res"></datalist>
-      <div class="relative flex items-center gap-1">
-        <label class="flex items-center gap-1 text-terminal-yellow">/
-          <input id="k8s-filter" class={`${field} w-80`} placeholder="a|b  !x  /re/  status=X  age<2h  -l app=web" autocomplete="off" spellcheck="false" aria-describedby="k8s-fhelp" />
+      <div class="k8s-filterbox relative flex items-center gap-1">
+        <label class="flex items-center gap-1 text-terminal-yellow"><span class="lk-skip">/</span><kbd class="lk-only">/</kbd>
+          <input id="k8s-filter" class={`${field} w-80`} placeholder="a|b  !x  /re/  status=X  age<2h  -l app=web" data-ph={S.filter} autocomplete="off" spellcheck="false" aria-describedby="k8s-fhelp" />
         </label>
         <button id="k8s-fhelp-btn" class={`${btn} px-2`} type="button" aria-controls="k8s-fhelp" aria-expanded="false">?</button>
-        <button id="k8s-labels" class={btn} type="button" title="labels">🏷 labels<span data-tcount></span></button>
+        <button id="k8s-labels" class={btn} type="button" title="labels"><span class="lk-skip">🏷 labels</span><span class="lk-only lk-cap">{S.labels}</span><span data-tcount></span></button>
         <div id="k8s-fhelp" role="region" class="absolute left-0 top-full mt-1 z-20 w-[min(40rem,90vw)] max-h-[60vh] overflow-auto bg-gray-950 border border-terminal-green/40 rounded p-3 text-xs text-terminal-white shadow-lg" hidden></div>
       </div>
-      <button id="k8s-boardtoggle" class={btn} type="button" title="h">♥ {S.board}</button>
-      <button id="k8s-viewtoggle" class={btn} type="button" title="v">◍ sphere</button>
-      <button id="k8s-3dtoggle" class={btn} type="button" title="3">▲ 3D</button>
-      <button id="k8s-flowstoggle" class={btn} type="button" title="f">⇄ {S.flows}</button>
-      <span id="k8s-crumbs" class="text-terminal-white"></span>
-      <span id="k8s-msg" class="text-terminal-red text-xs"></span>
+      </div>
+      <button id="k8s-boardtoggle" class={`${btn} lk-skip`} type="button" title="h">♥ {S.board}</button>
+      <button id="k8s-viewtoggle" class={`${btn} lk-skip`} type="button" title="v">◍ sphere</button>
+      <button id="k8s-3dtoggle" class={`${btn} lk-skip`} type="button" title="3">▲ 3D</button>
+      <button id="k8s-flowstoggle" class={`${btn} lk-skip`} type="button" title="f">⇄ {S.flows}</button>
+      <div class="k8s-head contents">
+        <span id="k8s-crumbs" class="text-terminal-white"></span>
+        <span id="k8s-msg" class="text-terminal-red text-xs" role="status"></span>
+        <div id="k8s-rowacts" class="lk-only" hidden></div>
+      </div>
     </div>
 
     <div id="k8s-board" hidden></div>
@@ -131,7 +171,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     <div id="k8s-flows" hidden></div>
 
     <div id="k8s-list" class="border border-terminal-green/30 rounded overflow-auto" style="height: 65vh">
-      <table class="w-full text-left text-xs whitespace-nowrap">
+      <table class="lk-rows w-full text-left text-xs whitespace-nowrap">
         <thead id="k8s-thead" class="sticky top-0 bg-terminal-bg text-terminal-yellow"></thead>
         <tbody id="k8s-tbody"></tbody>
       </table>
@@ -150,33 +190,33 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
           <select id="k8s-metric" class={field}></select>
         </label>
         <div class="flex items-center gap-2 text-terminal-dim"><span>0</span>
-          <span class="h-2 flex-1 rounded" style="background: linear-gradient(90deg, hsl(120 85% 55%), hsl(60 85% 55%), hsl(0 85% 55%))"></span>
+          <span class="lk-ramp h-2 flex-1 rounded" style="background: linear-gradient(90deg, hsl(120 85% 55%), hsl(60 85% 55%), hsl(0 85% 55%))"></span>
           <span id="k8s-metric-max">–</span>
         </div>
         <p id="k8s-metric-note" class="text-terminal-yellow" hidden></p>
         <ul id="k8s-health-legend" class="flex flex-wrap gap-x-3 gap-y-1 text-terminal-white"></ul>
-        <p id="k8s-sphere-help" class="text-terminal-dim"></p>
-        <div id="k8s-sinfo" class="border border-terminal-green/20 rounded p-2 whitespace-pre-wrap text-terminal-white" hidden></div>
+        <p id="k8s-sphere-help" class="lk-note text-terminal-dim"></p>
+        <div id="k8s-sinfo" class="lk-info border border-terminal-green/20 rounded p-2 whitespace-pre-wrap text-terminal-white" hidden></div>
         <ul id="k8s-sgroups" class="space-y-0.5 overflow-y-auto" style="max-height: 40vh"></ul>
       </aside>
     </div></div>
 
     <div id="k8s-detail" class="border border-terminal-green/30 rounded" hidden>
       <div class="flex flex-wrap items-center gap-2 border-b border-terminal-green/30 px-3 py-2">
-        <button id="k8s-back" class={btn} type="button">← esc</button>
+        <button id="k8s-back" class={btn} type="button"><span class="lk-skip">← esc</span><span class="lk-only">← {S.back}</span></button>
         <span id="k8s-dtitle" class="text-terminal-cyan font-bold mr-2"></span>
-        <button data-view="why" class={btn} type="button">why? <span class="text-terminal-dim">X</span></button>
-        <button data-view="yaml" class={btn} type="button">yaml <span class="text-terminal-dim">y</span></button>
-        <button data-view="describe" class={btn} type="button">describe <span class="text-terminal-dim">d</span></button>
-        <button data-view="logs" class={btn} type="button">logs <span class="text-terminal-dim">l</span></button>
-        <button data-view="shell" class={btn} type="button">shell <span class="text-terminal-dim">s</span></button>
-        <button data-view="edit" class={btn} type="button" hidden>edit <span class="text-terminal-dim">e</span></button>
-        <button data-act="scale" class={btn} type="button" hidden>scale <span class="text-terminal-dim">S</span></button>
-        <button data-act="restart" class={btn} type="button" hidden>restart <span class="text-terminal-dim">R</span></button>
-        <button data-act="delete" class={`${btn} !border-terminal-red/60 !text-terminal-red`} type="button" hidden>delete <span class="text-terminal-dim">ctrl+d</span></button>
+        <button data-view="why" class={btn} type="button"><span class="lk-skip">why?</span><span class="lk-only lk-cap">{S.v.why}</span> <span class="k8s-key-hint text-terminal-dim">X</span></button>
+        <button data-view="yaml" class={btn} type="button"><span class="lk-skip">yaml</span><span class="lk-only lk-cap">{S.v.yaml}</span> <span class="k8s-key-hint text-terminal-dim">y</span></button>
+        <button data-view="describe" class={btn} type="button"><span class="lk-skip">describe</span><span class="lk-only lk-cap">{S.v.describe}</span> <span class="k8s-key-hint text-terminal-dim">d</span></button>
+        <button data-view="logs" class={btn} type="button"><span class="lk-skip">logs</span><span class="lk-only lk-cap">{S.v.logs}</span> <span class="k8s-key-hint text-terminal-dim">l</span></button>
+        <button data-view="shell" class={btn} type="button"><span class="lk-skip">shell</span><span class="lk-only lk-cap">{S.v.shell}</span> <span class="k8s-key-hint text-terminal-dim">s</span></button>
+        <button data-view="edit" class={btn} type="button" hidden><span class="lk-skip">edit</span><span class="lk-only lk-cap">{S.v.edit}</span> <span class="k8s-key-hint text-terminal-dim">e</span></button>
+        <button data-act="scale" class={btn} type="button" hidden><span class="lk-skip">scale</span><span class="lk-only lk-cap">{S.v.scale}</span> <span class="k8s-key-hint text-terminal-dim">S</span></button>
+        <button data-act="restart" class={btn} type="button" hidden><span class="lk-skip">restart</span><span class="lk-only lk-cap">{S.v.restart}</span> <span class="k8s-key-hint text-terminal-dim">R</span></button>
+        <button data-act="delete" class={`${btn} !border-terminal-red/60 !text-terminal-red`} type="button" hidden><span class="lk-skip">delete</span><span class="lk-only lk-cap">{S.v.delete}</span> <span class="k8s-key-hint text-terminal-dim">ctrl+d</span></button>
         <span id="k8s-dtools" class="flex flex-wrap items-center gap-2 ml-auto text-terminal-dim text-xs"></span>
       </div>
-      <div id="k8s-term" class="p-2" style="height: 62vh" hidden></div>
+      <div id="k8s-term" data-stage class="p-2" style="height: 62vh" hidden></div>
       <div id="k8s-edit" class="grid [&[hidden]]:hidden gap-2 p-2 lg:grid-cols-2 lg:h-[62vh]" hidden>
         <textarea id="k8s-editor" spellcheck="false" autocomplete="off" aria-label="YAML" class="w-full h-[45vh] lg:h-full resize-none bg-black/40 border border-terminal-green/20 rounded p-2 text-xs text-terminal-white font-mono focus:outline-none focus:border-terminal-green" style="tab-size: 2"></textarea>
         <pre id="k8s-diff" class="h-[45vh] lg:h-full overflow-auto p-2 text-xs text-terminal-white whitespace-pre border border-terminal-green/20 rounded"></pre>
@@ -197,7 +237,8 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
       </form>
     </dialog>
 
-    <p id="k8s-hints" class="text-terminal-dim text-xs mt-2">
+    <div id="k8s-keys" class="lk-only"></div>
+    <p id="k8s-hints" class="lk-skip text-terminal-dim text-xs mt-2">
       <b class="text-terminal-yellow">:</b> resource · <b class="text-terminal-yellow">/</b> filter (<b class="text-terminal-yellow">?</b> help) · <b class="text-terminal-yellow">j k ↑ ↓</b> move · <b class="text-terminal-yellow">enter</b> drill down · <b class="text-terminal-yellow">y</b> yaml · <b class="text-terminal-yellow">d</b> describe · <b class="text-terminal-yellow">l</b> logs · <b class="text-terminal-yellow">s</b> shell · <b class="text-terminal-yellow">w</b> wide · <b class="text-terminal-yellow">o O</b> sort · <b class="text-terminal-yellow">N A</b> name/age · <b class="text-terminal-yellow">v</b> table/sphere · <b class="text-terminal-yellow">h</b> health · <b class="text-terminal-yellow">3</b> 3D · <b class="text-terminal-yellow">f</b> flows · <b class="text-terminal-yellow">X</b> why? · <b class="text-terminal-yellow">E</b> events · <b class="text-terminal-yellow">n</b> namespace · <b class="text-terminal-yellow">0</b> all namespaces · <b class="text-terminal-yellow">esc</b> back<span id="k8s-hint-write" hidden> · <b class="text-terminal-yellow">e</b> edit · <b class="text-terminal-yellow">S</b> scale · <b class="text-terminal-yellow">R</b> restart · <b class="text-terminal-red">ctrl+d</b> delete</span>
     </p>
   </section>
@@ -235,6 +276,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
   import { Cluster3DView } from '../lib/k8s3d';
   import { FlowsView } from '../lib/k8sFlows';
   import { TagPicker } from '../lib/tagPicker';
+  import { controlRoom } from '../lib/render3d';
 
   type Lang = 'fr' | 'en' | 'es';
   const L = {
@@ -346,8 +388,41 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
   const thead = $('k8s-thead'), tbody = $('k8s-tbody'), listEl = $('k8s-list'), msgEl = $('k8s-msg');
   const detailEl = $('k8s-detail'), dbody = $('k8s-dbody'), dtools = $('k8s-dtools');
 
+  // Control-room look: the views and the usual resources stand on the left, the selected row has its actions on screen
+  const room = controlRoom();
+  const X = {
+    fr: { groups: ['Charges', 'Réseau', 'Configuration', 'Cluster'], act: { drill: 'ouvrir', why: 'diagnostic', yaml: 'YAML', describe: 'describe', logs: 'logs', shell: 'shell' }, allNs: 'tous les namespaces', keys: 'Raccourcis clavier',
+      hints: [[':', 'ressource'], ['/', 'filtrer'], ['?', 'aide du filtre'], ['j k ↑ ↓', 'se déplacer'], ['entrée', 'ouvrir'], ['échap', 'revenir'], ['X', 'diagnostic'], ['y', 'YAML'], ['d', 'describe'], ['l', 'logs'], ['s', 'shell'], ['E', 'événements'], ['w', 'toutes les colonnes'], ['o O', 'trier'], ['N A', 'trier par nom, âge'], ['n', 'namespace'], ['0', 'tous les namespaces'], ['h', 'santé'], ['f', 'flux'], ['3', '3D'], ['v', 'sphère']], write: [['e', 'modifier'], ['S', 'réplicas'], ['R', 'redémarrer'], ['ctrl+d', 'supprimer']] },
+    en: { groups: ['Workloads', 'Network', 'Configuration', 'Cluster'], act: { drill: 'open', why: 'diagnosis', yaml: 'YAML', describe: 'describe', logs: 'logs', shell: 'shell' }, allNs: 'all namespaces', keys: 'Keyboard shortcuts',
+      hints: [[':', 'resource'], ['/', 'filter'], ['?', 'filter help'], ['j k ↑ ↓', 'move'], ['enter', 'open'], ['esc', 'back'], ['X', 'diagnosis'], ['y', 'YAML'], ['d', 'describe'], ['l', 'logs'], ['s', 'shell'], ['E', 'events'], ['w', 'every column'], ['o O', 'sort'], ['N A', 'sort by name, age'], ['n', 'namespace'], ['0', 'all namespaces'], ['h', 'health'], ['f', 'flows'], ['3', '3D'], ['v', 'sphere']], write: [['e', 'edit'], ['S', 'replicas'], ['R', 'restart'], ['ctrl+d', 'delete']] },
+    es: { groups: ['Cargas', 'Red', 'Configuración', 'Clúster'], act: { drill: 'abrir', why: 'diagnóstico', yaml: 'YAML', describe: 'describe', logs: 'logs', shell: 'shell' }, allNs: 'todos los namespaces', keys: 'Atajos de teclado',
+      hints: [[':', 'recurso'], ['/', 'filtrar'], ['?', 'ayuda del filtro'], ['j k ↑ ↓', 'moverse'], ['intro', 'abrir'], ['esc', 'volver'], ['X', 'diagnóstico'], ['y', 'YAML'], ['d', 'describe'], ['l', 'logs'], ['s', 'shell'], ['E', 'eventos'], ['w', 'todas las columnas'], ['o O', 'ordenar'], ['N A', 'ordenar por nombre, edad'], ['n', 'namespace'], ['0', 'todos los namespaces'], ['h', 'salud'], ['f', 'flujos'], ['3', '3D'], ['v', 'esfera']], write: [['e', 'editar'], ['S', 'réplicas'], ['R', 'reiniciar'], ['ctrl+d', 'borrar']] },
+  }[root.dataset.lang as Lang];
+  const KINDS = [['Pod', 'Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob'], ['Service', 'Ingress', 'NetworkPolicy'], ['ConfigMap', 'Secret', 'PersistentVolumeClaim'], ['Node', 'Namespace', 'Event']];
+  const plural = (k: string) => (k === 'PersistentVolumeClaim' ? 'Volumes (PVC)' : k.endsWith('y') ? `${k.slice(0, -1)}ies` : k.endsWith('s') ? `${k}es` : `${k}s`);
+  if (room) for (const i of [cmdIn, filterIn]) { i.placeholder = i.dataset.ph!.replace(/^./, (c) => c.toUpperCase()); i.setAttribute('aria-label', i.placeholder); }
+
   let bridge: Bridge | null = null;
   let all: Res[] = [];
+
+  function fillKinds() {
+    if (!room) return;
+    $('k8s-kinds').innerHTML = KINDS.map((list, g) => {
+      const found = list.map((k) => all.find((r) => r.kind === k && ['', 'apps', 'batch', 'networking.k8s.io'].includes(r.group))).filter((r) => !!r);
+      return found.length ? `<div role="group" aria-label="${X.groups[g]}"><p>${X.groups[g]}</p>${found.map((r) => `<button type="button" data-kind="${r!.kind}">${plural(r!.kind)}<span></span></button>`).join('')}</div>` : '';
+    }).join('');
+    const line = (l: string[][]) => l.map(([k, d]) => `<span><kbd>${k}</kbd> ${d}</span>`).join('');
+    $('k8s-keys').innerHTML = `<details class="lk-help"><summary>${X.keys}</summary><div>${line(X.hints)}${info?.write ? line(X.write) : ''}</div></details>`;
+  }
+  /** The current kind lit in the list on the left, with its count */
+  function paintKinds() {
+    if (!room || !view) return;
+    for (const b of $('k8s-kinds').querySelectorAll<HTMLElement>('button')) {
+      const on = b.dataset.kind === view.res.kind;
+      b.setAttribute('aria-pressed', String(on));
+      b.lastElementChild!.textContent = on && rows.size ? String(rows.size) : '';
+    }
+  }
 
   // ── List state ──
   type View = { res: Res; ns: string; sel: Selectors; title?: string };
@@ -408,6 +483,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
       all = await discover(b);
       $('k8s-res').innerHTML = all.flatMap((r) => [r.resource, ...r.short]).filter((v, i, a) => a.indexOf(v) === i)
         .map((v) => `<option value="${escapeHtml(v)}">`).join('');
+      fillKinds();
       connectEl.hidden = true;
       appEl.hidden = false;
       // View state lives in the URL fragment, never sent to duvoux.net; old ?query links still open (then get cleaned)
@@ -538,6 +614,15 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
       const sel = [v.sel.label, v.sel.field].filter(Boolean).join(',');
       return `${escapeHtml(v.title ?? resLabel(v.res))}${v.res.namespaced ? `<span class="text-terminal-dim">(${escapeHtml(v.ns || T.all.replace(/[()]/g, ''))})</span>` : ''}${sel ? ` <span class="text-terminal-dim">${escapeHtml(sel)}</span>` : ''}`;
     };
+    if (room) {
+      // Earlier lists are buttons: the way back without a keyboard
+      const name = (v: View) => escapeHtml(v.title ?? (v.res.group.includes('.') && !v.res.group.endsWith('k8s.io') ? resLabel(v.res) : v.res.resource));
+      const where = [view.res.namespaced ? escapeHtml(view.ns || X.allNs) : '', escapeHtml([view.sel.label, view.sel.field].filter(Boolean).join(','))].filter(Boolean).join(' · ');
+      $('k8s-crumbs').innerHTML = crumbs.map((v, i) => `<button type="button" data-crumb="${i}" class="lk-cap">${name(v)}</button><i>/</i>`).join('') +
+        `<b class="lk-cap">${name(view)}</b> <span id="k8s-count">…</span>${where ? ` <span class="k8s-where">${where}</span>` : ''}`;
+      paintKinds();
+      return;
+    }
     $('k8s-crumbs').innerHTML = [...crumbs, view].map(part).join(' <span class="text-terminal-dim">›</span> ') +
       ` <span class="text-terminal-dim">[<span id="k8s-count">…</span>]</span>`;
   }
@@ -556,6 +641,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     let rv = '';
     try {
       const t = await listTable(bridge!, v.res, v.ns, v.sel, ctl.signal);
+      if (ctl.signal.aborted) return; // another kind was chosen meanwhile
       cols = t.columnDefinitions;
       for (const r of t.rows) rows.set(r.object.metadata.uid, r);
       rv = t.metadata.resourceVersion ?? '';
@@ -570,6 +656,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     while (!ctl.signal.aborted && view === v) {
       try {
         await watchTable(bridge!, v.res, v.ns, v.sel, rv, (e: WatchEvent) => {
+          if (ctl.signal.aborted) return;
           if (e.type === 'ERROR') { if (e.object?.code === 410) throw new Gone(); throw new Error(e.object?.message ?? 'watch error'); }
           if (e.type === 'BOOKMARK') { rv = e.object?.metadata?.resourceVersion ?? rv; return; }
           for (const r of (e.object?.rows ?? []) as Row[]) {
@@ -734,18 +821,44 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
       return sortDir * cmpCell(a, b, sortBy) || key(a).localeCompare(key(b));
     });
     const arrow = (i: number) => (sortBy === i ? `<span class="text-terminal-green">${sortDir > 0 ? ' ↑' : ' ↓'}</span>` : '<span class="k8s-sorthint"> ↕</span>');
-    const th = (i: number, name: string) => `<th data-col="${i}" class="cursor-pointer select-none${sortBy === i ? ' text-terminal-green' : ''}" title="${T.sortHint}">${escapeHtml(name.toUpperCase())}${arrow(i)}</th>`;
+    const th = (i: number, name: string) => `<th data-col="${i}" class="cursor-pointer select-none${sortBy === i ? ' text-terminal-green' : ''}" title="${T.sortHint}">${escapeHtml(room ? name.replace(/^./, (c) => c.toUpperCase()) : name.toUpperCase())}${arrow(i)}</th>`;
     thead.innerHTML = `<tr>${allNs() ? th(-2, 'namespace') : ''}${vc.map(({ c, i }) => th(i, c.name)).join('')}</tr>`;
+    // The column that carries the state: the others stay in the ink colour
+    const low = vc.map(({ c }) => c.name.toLowerCase());
+    const state = ['status', 'phase', 'ready', 'type'].find((n) => low.includes(n)) ?? 'name';
     if (!shown.some((r) => r.object.metadata.uid === selUid)) selUid = shown[0]?.object.metadata.uid ?? '';
     tbody.innerHTML = shown.length ? shown.map((r) => {
       const m = r.object.metadata;
       const h = rowHealth(cols, r.cells);
-      return `<tr data-uid="${m.uid}" class="${h ? `h-${h}` : ''}${m.uid === selUid ? ' sel' : ''}">${allNs() ? `<td>${escapeHtml(m.namespace ?? '')}</td>` : ''}${
-        vc.map(({ c, i }) => `<td${WRAP.test(c.name) ? ' class="k8s-wrap"' : ''}>${escapeHtml(cellText(r, c, i))}</td>`).join('')}</tr>`;
+      return `<tr data-uid="${m.uid}" class="${h ? `h-${h}` : ''}${m.uid === selUid ? ' sel' : ''}">${allNs() ? `<td data-c="Namespace">${escapeHtml(m.namespace ?? '')}</td>` : ''}${
+        vc.map(({ c, i }, n) => `<td data-c="${escapeHtml(c.name)}"${low[n] === state ? ' data-state' : ''}${WRAP.test(c.name) ? ' class="k8s-wrap"' : ''}>${escapeHtml(cellText(r, c, i))}</td>`).join('')}</tr>`;
     }).join('') : `<tr><td class="text-terminal-dim">${T.empty}</td></tr>`;
     const count = document.getElementById('k8s-count');
     if (count) count.textContent = re ? `${shown.length}/${rows.size}` : String(rows.size);
+    paintKinds();
+    rowActs();
   }
+
+  // Actions of the selected row, on screen (the keys do the same)
+  const actsEl = $('k8s-rowacts');
+  let actsSig = '';
+  function rowActs() {
+    if (!room) return;
+    const r = current();
+    actsEl.hidden = !r || !!detail || (mainView !== 'table' && mainView !== 'sphere');
+    if (actsEl.hidden) return;
+    const pod = view.res.kind === 'Pod';
+    const list = (['drill', 'why', 'yaml', 'describe', 'logs', 'shell'] as const).filter((a) => (a === 'drill' ? !pod : a === 'logs' ? pod : a === 'shell' ? pod && info?.exec : true));
+    const sig = `${r!.object.metadata.name}|${list}`;
+    if (sig === actsSig) return;
+    actsSig = sig;
+    actsEl.innerHTML = `<span title="${escapeHtml(r!.object.metadata.name)}">${escapeHtml(r!.object.metadata.name)}</span>${list.map((a) => `<button type="button" class="border" data-do="${a}"><span class="lk-cap">${X.act[a]}</span></button>`).join('')}`;
+  }
+  actsEl.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-do]')?.dataset.do;
+    const r = current();
+    if (a === 'drill') drill(); else if (a && r) openDetail(r, a as Mode);
+  });
 
   setInterval(() => { if (!detail && rows.size && cols.some((c) => c.name === 'Age')) scheduleRender(); }, 5000);
 
@@ -758,6 +871,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     const tr = tbody.querySelector(`tr[data-uid="${selUid}"]`);
     tr?.classList.add('sel');
     tr?.scrollIntoView({ block: 'nearest' });
+    rowActs();
   }
 
   const current = () => rows.get(selUid);
@@ -775,6 +889,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     selUid = tr.dataset.uid!;
     tbody.querySelector('tr.sel')?.classList.remove('sel');
     tr.classList.add('sel');
+    rowActs();
   });
 
   // ── Drill down (enter) ──
@@ -830,6 +945,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     $('k8s-dtitle').textContent = `${view.res.kind}/${m.namespace ? m.namespace + '/' : ''}${m.name}`;
     detailEl.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => {
       b.classList.toggle('bg-terminal-green/20', b.dataset.view === mode);
+      b.setAttribute('aria-pressed', String(b.dataset.view === mode));
       b.hidden = ((b.dataset.view === 'logs' || b.dataset.view === 'shell') && view.res.kind !== 'Pod') || (b.dataset.view === 'edit' && !info?.write);
     });
     detailEl.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => {
@@ -842,6 +958,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     termEl.hidden = mode !== 'shell';
     editEl.hidden = mode !== 'edit';
     dtools.innerHTML = '';
+    rowActs();
     ({ yaml: showYaml, describe: showDescribe, logs: showLogs, shell: showShell, why: showWhy, edit: showEdit })[mode](detailCtl.signal);
   }
 
@@ -854,6 +971,11 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     render();
   }
 
+  $('k8s-crumbs').addEventListener('click', (e) => {
+    const i = (e.target as HTMLElement).closest<HTMLElement>('[data-crumb]')?.dataset.crumb;
+    if (i === undefined || leaveGuard()) return;
+    open(crumbs.splice(Number(i))[0]);
+  });
   $('k8s-back').addEventListener('click', back);
   detailEl.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', () => {
     if (!detail) return;
@@ -1080,11 +1202,11 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
 
     const [{ Terminal }, { FitAddon }] = await Promise.all([import('@xterm/xterm'), import('@xterm/addon-fit'), import('@xterm/xterm/css/xterm.css')]);
     if (signal.aborted) return;
-    const css = getComputedStyle(document.documentElement);
+    const css = getComputedStyle(termEl);
     const v = (n: string) => css.getPropertyValue(n).trim();
     termEl.innerHTML = '';
     const term = new Terminal({
-      cursorBlink: true, fontSize: 13, fontFamily: '"JetBrains Mono", "Fira Code", monospace',
+      cursorBlink: true, fontSize: 13, fontFamily: room ? '"Geist Mono", monospace' : '"JetBrains Mono", "Fira Code", monospace',
       theme: { background: v('--t-bg'), foreground: v('--t-white'), cursor: v('--t-green') },
     });
     const fit = new FitAddon();
@@ -1374,12 +1496,13 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
   const HEALTH = ['', 'warn', 'bad', 'done'];
   const healthColor = () => {
     const cs = getComputedStyle(document.documentElement);
-    return ['--t-green', '--t-yellow', '--t-red', '--t-gray'].map((v) => cs.getPropertyValue(v).trim());
+    return [room ? '--lk-main' : '--t-green', '--t-yellow', '--t-red', '--t-gray'].map((v) => cs.getPropertyValue(v).trim());
   };
   $('k8s-health-legend').innerHTML = healthColor().map((c, i) =>
     `<li class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:${c}"></span>${T.health[i]}</li>`).join('');
 
   function showMain() {
+    listEl.closest<HTMLElement>('#k8s-app')!.dataset.main = mainView;
     listEl.hidden = mainView !== 'table';
     sphereEl.hidden = mainView !== 'sphere';
     boardEl.hidden = mainView !== 'board';
@@ -1392,6 +1515,8 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     $('k8s-boardtoggle').classList.toggle('bg-terminal-green/20', mainView === 'board');
     $('k8s-3dtoggle').classList.toggle('bg-terminal-green/20', mainView === '3d');
     $('k8s-viewtoggle').textContent = mainView === 'sphere' ? '▦ table' : '◍ sphere';
+    for (const b of $('k8s-views').querySelectorAll<HTMLElement>('[data-go]')) b.setAttribute('aria-pressed', String(b.dataset.go === mainView));
+    rowActs();
     if (mainView === 'sphere') { scheduleSphere(true); pollActivity(); }
   }
 
@@ -1478,6 +1603,22 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     syncUrl();
   }
   $('k8s-viewtoggle').addEventListener('click', toggleView);
+  $('k8s-views').addEventListener('click', (e) => {
+    const go = (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go as typeof mainView | undefined;
+    if (!go || leaveGuard()) return;
+    mainView = go;
+    if (go === 'table' || go === 'sphere') lastView = go;
+    if (detail) closeDetail(); else showMain();
+    syncUrl();
+  });
+  $('k8s-kinds').addEventListener('click', (e) => {
+    const kind = (e.target as HTMLElement).closest<HTMLElement>('[data-kind]')?.dataset.kind;
+    const res = kind && all.find((r) => r.kind === kind && ['', 'apps', 'batch', 'networking.k8s.io'].includes(r.group));
+    if (!res || leaveGuard()) return;
+    crumbs.length = 0;
+    if (mainView !== 'table' && mainView !== 'sphere') mainView = lastView;
+    open({ res, ns: nsSel.value, sel: {} });
+  });
 
   // ── Health board: score, gauges, issues by priority ──
   const boardEl = $('k8s-board');
@@ -1611,7 +1752,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
       const notReady = ready && Number(ready[1]) < Number(ready[2]) && h === 0;
       return {
         id: r.object.metadata.uid, label: r.object.metadata.name, group: groupOf(r),
-        color: colors[h], size: (list.length < 150 ? 4 : 2.6) + Math.min(6, 1.6 * Math.sqrt(restarts)), ring: notReady ? colors[1] : undefined, bar: barOf(acts[idx]), data: r,
+        color: colors[h], barColor: room ? colors[barOf(acts[idx]) > 0.8 ? 2 : barOf(acts[idx]) > 0.5 ? 1 : 0] : undefined, size: (list.length < 150 ? 4 : 2.6) + Math.min(6, 1.6 * Math.sqrt(restarts)), ring: notReady ? colors[1] : undefined, bar: barOf(acts[idx]), data: r,
       };
     });
     const sig = items.map((i) => `${i.id}|${i.group}|${i.color}|${i.size}|${i.ring ?? ''}|${i.bar}`).join(';') + groupBy;
@@ -1682,7 +1823,8 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     if (sel.kind === 'item') {
       const r = sel.item.data as Row;
       selUid = r.object.metadata.uid;
-      sinfo.textContent = rowSummary(r) + (fsView.isOpen ? '' : '\n\nenter · d · y' + (view.res.kind === 'Pod' ? ' · l · s' : ''));
+      rowActs();
+      sinfo.textContent = rowSummary(r) + (fsView.isOpen || room ? '' : '\n\nenter · d · y' + (view.res.kind === 'Pod' ? ' · l · s' : ''));
     } else {
       const counts = [0, 0, 0, 0];
       for (const it of sel.items) counts[HEALTH.indexOf(rowHealth(cols, (it.data as Row).cells))]++;
@@ -1744,7 +1886,7 @@ const code = 'bg-black/40 border border-terminal-green/20 rounded px-2 py-1 text
     const colNames = cols.map((c) => c.name.toLowerCase().replace(/\s+/g, ''));
     fhelp.innerHTML = `<p class="text-terminal-dim mb-2">${escapeHtml(T.fhelp.title)}</p>
       <table class="w-full border-separate" style="border-spacing: 0 2px">${T.fhelp.rows.map(([syn, desc, ex]) =>
-        `<tr><td class="pr-3 align-top whitespace-nowrap text-terminal-yellow">${escapeHtml(syn)}</td><td class="pr-3 align-top">${escapeHtml(desc)}</td>` +
+        `<tr><td class="pr-3 align-top whitespace-nowrap text-terminal-yellow">${escapeHtml(syn)}</td><td class="pr-3 align-top">${escapeHtml(room ? desc.replace('🏷', '« labels »') : desc)}</td>` +
         `<td class="align-top whitespace-nowrap"><button type="button" data-ex="${escapeHtml(ex)}" class="text-terminal-green hover:underline">${escapeHtml(ex)}</button></td></tr>`).join('')}</table>` +
       (colNames.length ? `<p class="mt-2 text-terminal-dim">${escapeHtml(T.fhelp.cols)} : <span class="text-terminal-white">${colNames.map(escapeHtml).join(' · ')}</span></p>` : '') +
       `<p class="mt-2 text-right"><button type="button" data-close class="text-terminal-dim hover:text-terminal-white">${escapeHtml(T.fhelp.close)}</button></p>`;

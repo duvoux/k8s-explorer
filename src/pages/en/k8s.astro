@@ -1,6 +1,8 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import K8sExplorer from '../../components/K8sExplorer.astro';
+import ToolIntro from '../../components/ToolIntro.astro';
+import ToolMap from '../../components/ToolMap.astro';
 ---
 
 <Layout lang="en" title="Local Kubernetes" description="A k9s-like view of your Kubernetes cluster">
@@ -12,8 +14,13 @@ import K8sExplorer from '../../components/K8sExplorer.astro';
           <a href="/es/k8s" class="text-xs border border-terminal-yellow/50 text-terminal-yellow hover:bg-terminal-yellow/10 px-3 py-1 rounded">Español</a>
       </div>
     </div>
-    <h1 class="text-3xl text-terminal-green font-bold mb-2">⎈ Local Kubernetes</h1>
-    <p class="text-terminal-dim text-sm mb-6">A k9s-like view of your Kubernetes cluster: live lists of every resource (CRDs included), YAML, describe with events, streamed logs, health board, 3D view and network flows (with --flows). Read-only by default (edit, scale, restart and delete with --write), through a small local bridge: your browser talks to your cluster directly.</p>
+    <ToolIntro lang="en" mark="⎈" title="Local Kubernetes" lead="The cluster on your machine, live: resources, logs, network flows and diagnosis. Read-only until you decide otherwise."
+      text={`A k9s-like view of your Kubernetes cluster: live lists of every resource (CRDs included), YAML, describe with events, streamed logs, health board, 3D view and network flows (with --flows). Read-only by default (edit, scale, restart and delete with --write), through a small local bridge: your browser talks to your cluster directly.`} />
+    <ToolMap label="The path of an order in the demo cluster: the cart no longer reaches Redis" links={[['ing', 'web', 'lit'], ['web', 'cart', 'lit'], ['web', 'cat'], ['cart', 'redis'], ['cat', 'redis', 'lit']]} nodes={{
+      ing: { at: [0, 0], name: 'frontend', text: 'Ingress' }, web: { at: [0, 1.5], name: 'frontend', text: '4 pods', state: 'on' },
+      cart: { at: [1, 0.5], name: 'cart', text: 'blocked by a policy', state: 'bad' }, cat: { at: [1, 2], name: 'catalog', text: '3 pods' },
+      redis: { at: [2, 1.25], name: 'redis', text: 'StatefulSet' },
+    }} />
     <K8sExplorer lang="en" />
   </main>
 </Layout>
